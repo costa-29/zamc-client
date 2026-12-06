@@ -306,10 +306,13 @@ body {
     bottom: 0;
     height: 100vh;
     transform: translateX(-100%);
+    width: 260px;
+    min-width: 260px;
   }
 
   .sidebar.mobile-open {
     transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0, 0, 0, 0.2);
   }
 
   .mobile-sidebar-backdrop.show {
@@ -327,6 +330,15 @@ body {
 
   .top-header {
     padding: 0.75rem 1rem;
+    flex-wrap: nowrap;
+  }
+
+  .top-header h1 {
+    font-size: 1.1rem;
+  }
+
+  .top-header .text-end .text-muted {
+    display: none;
   }
 
   .content-area {
@@ -347,5 +359,10 @@ body {
     padding: 0.65rem 0.5rem;
     font-size: 0.85rem;
     white-space: nowrap;
+  }
+
+  .form-control-custom {
+    font-size: 16px;
+    padding: 0.75rem 1rem;
   }
 }
