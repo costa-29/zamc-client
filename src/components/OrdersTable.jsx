@@ -263,8 +263,8 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                 <tr>
                   <th className="text-nowrap">{t.orderId}</th>
                   <th className="text-nowrap">{t.customer}</th>
-                  <th className="text-nowrap">{t.status}</th>
-                  <th className="text-nowrap">{t.payment}</th>
+                  <th className="text-nowrap d-none d-md-table-cell">{t.status}</th>
+                  <th className="text-nowrap d-none d-md-table-cell">{t.payment}</th>
                   <th className="text-end text-nowrap">{t.totalCol}</th>
                   <th className="text-end text-nowrap">{t.actions}</th>
                 </tr>
@@ -281,15 +281,15 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                   <tr key={o.id}>
                     <td>
                       <span className="fw-bold text-primary">{o.id}</span>
-                      <div className="text-muted" style={{ fontSize: '0.7rem' }}>
+                      <div className="text-muted d-none d-md-block" style={{ fontSize: '0.7rem' }}>
                         {new Date(o.createdAt).toLocaleDateString()}
                       </div>
                     </td>
                     <td>
                       <div className="fw-semibold text-dark">{o.customerName}</div>
-                      <div className="text-muted small">{o.phone}</div>
+                      <div className="text-muted small d-none d-md-block">{o.phone}</div>
                     </td>
-                    <td>
+                    <td className="d-none d-md-table-cell">
                       <span
                         className={`badge-custom ${
                           o.status === 'pending'
@@ -302,7 +302,7 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                         {getStatusBadge(o.status)}
                       </span>
                     </td>
-                    <td className="text-nowrap">{renderPaymentBadge(o)}</td>
+                    <td className="text-nowrap d-none d-md-table-cell">{renderPaymentBadge(o)}</td>
                     <td className="text-end fw-bold text-nowrap">
                       TZS {Number(o.total).toLocaleString()}
                     </td>
@@ -322,7 +322,7 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                       {/* READY STATE */}
                       {o.status === 'ready' && (
                         <>
-                          <span className="text-success small fw-semibold me-3">{t.smsSent}</span>
+                          <span className="text-success small fw-semibold me-3 d-none d-md-inline">{t.smsSent}</span>
 
                           <button
                             className="btn btn-sm btn-outline-secondary fw-semibold"
@@ -336,7 +336,7 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
 
                       {/* COLLECTED STATE */}
                       {o.status === 'collected' && (
-                        <span className="text-muted small fw-semibold pe-3">{t.completed}</span>
+                        <span className="text-muted small fw-semibold pe-3 d-none d-md-inline">{t.completed}</span>
                       )}
 
                       <button

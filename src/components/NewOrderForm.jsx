@@ -292,9 +292,9 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         </div>
 
         <form onSubmit={submit}>
-          {/* CUSTOMER DETAILS */}
+          {/* CUSTOMER DETAILS - Changed to col-12 col-sm-6 so they stack on mobile but sit side-by-side on PC */}
           <div className="row g-2 g-md-3 mb-3">
-            <div className="col-sm-6">
+            <div className="col-12 col-sm-6">
               <label className="form-label-custom mb-1">{t.phoneNumber}</label>
               <input
                 className="form-control-custom w-100"
@@ -305,7 +305,7 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
               />
             </div>
 
-            <div className="col-sm-6">
+            <div className="col-12 col-sm-6">
               <div className="d-flex justify-content-between align-items-center mb-1">
                 <label className="form-label-custom mb-0">{t.customerName}</label>
                 {autofilledName && name.trim() === autofilledName && (
@@ -350,8 +350,8 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
                     borderColor: 'rgba(222, 226, 230, 0.85)',
                   }}
                 >
-                  <div className="d-flex gap-2 align-items-center">
-                    <div className="flex-grow-1">
+                  <div className="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center">
+                    <div className="flex-grow-1 w-100">
                       {r.garmentId === 'custom' ? (
                         <input
                           type="text"
@@ -378,44 +378,46 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
                       )}
                     </div>
 
-                    <div style={{ width: '64px' }}>
-                      <input
-                        type="number"
-                        min="1"
-                        aria-label={t.qtyLabel}
-                        className="form-control-custom text-center fw-semibold"
-                        style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                        value={r.qty}
-                        onChange={(e) =>
-                          patchRow(r.key, { qty: Math.max(1, Number(e.target.value) || 1) })
-                        }
-                      />
-                    </div>
+                    <div className="d-flex gap-2 w-100 w-sm-auto">
+                      <div style={{ width: '64px' }}>
+                        <input
+                          type="number"
+                          min="1"
+                          aria-label={t.qtyLabel}
+                          className="form-control-custom text-center fw-semibold"
+                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                          value={r.qty}
+                          onChange={(e) =>
+                            patchRow(r.key, { qty: Math.max(1, Number(e.target.value) || 1) })
+                          }
+                        />
+                      </div>
 
-                    <div style={{ width: '100px' }}>
-                      <input
-                        type="number"
-                        min="0"
-                        aria-label={t.priceLabel}
-                        className="form-control-custom text-end fw-bold"
-                        style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                        value={r.price || ''}
-                        onChange={(e) =>
-                          patchRow(r.key, { price: Number(e.target.value) || 0 })
-                        }
-                        placeholder="0"
-                      />
-                    </div>
+                      <div className="flex-grow-1" style={{ minWidth: '90px' }}>
+                        <input
+                          type="number"
+                          min="0"
+                          aria-label={t.priceLabel}
+                          className="form-control-custom text-end fw-bold"
+                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                          value={r.price || ''}
+                          onChange={(e) =>
+                            patchRow(r.key, { price: Number(e.target.value) || 0 })
+                          }
+                          placeholder="0"
+                        />
+                      </div>
 
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-link text-danger text-decoration-none px-1"
-                      disabled={rows.length === 1}
-                      onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                      title="Remove item"
-                    >
-                      ✕
-                    </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-link text-danger text-decoration-none px-1"
+                        disabled={rows.length === 1}
+                        onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
+                        title="Remove item"
+                      >
+                        ✕
+                      </button>
+                    </div>
                   </div>
 
                   <div className="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light-subtle small text-muted">
