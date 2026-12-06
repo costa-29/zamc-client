@@ -35,19 +35,20 @@ export default function StaffDashboard({ orders, user, lang }) {
 
   return (
     <div className="row g-4 mb-4">
-      <div className="col-md-4">
+      {/* Changed col-md-4 to col-4 to keep them side-by-side on mobile */}
+      <div className="col-4">
         <div className="custom-card border-start border-4 border-primary h-100">
           <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>{t.mySalesToday}</h6>
           <h3 className="fw-bold mb-0">TZS {todaySales.toLocaleString()}</h3>
         </div>
       </div>
-      <div className="col-md-4">
+      <div className="col-4">
         <div className="custom-card border-start border-4 border-info h-100">
           <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>{t.mySalesMonth}</h6>
           <h3 className="fw-bold mb-0">TZS {monthSales.toLocaleString()}</h3>
         </div>
       </div>
-      <div className="col-md-4">
+      <div className="col-4">
         <div className="custom-card border-start border-4 border-success h-100">
           <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>{t.totalProcessed}</h6>
           <h3 className="fw-bold mb-0">{totalOrders}</h3>

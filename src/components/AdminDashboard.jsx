@@ -11,11 +11,9 @@ export default function AdminDashboard({
   const [filterStaff, setFilterStaff] = useState('All');
   const [filterDate, setFilterDate] = useState('This Month'); // 'Today', 'This Month', 'All Time'
 
-  // State moja ya pamoja: 'cash' | 'tracker' | 'report' | null
   const [activeSection, setActiveSection] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
-  // Hali ya modal ya kuhariri oda
   const [editingOrder, setEditingOrder] = useState(null);
   const [savingOrder, setSavingOrder] = useState(false);
   const [editForm, setEditForm] = useState({
@@ -431,7 +429,7 @@ export default function AdminDashboard({
     <div>
       {/* Top KPI Cards */}
       <div className="row g-4 mb-4">
-        <div className="col-md-3">
+        <div className="col-3">
           <div className="custom-card border-start border-4 border-primary h-100">
             <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
               {t.todaySales}
@@ -440,7 +438,7 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        <div className="col-md-3">
+        <div className="col-3">
           <div className="custom-card border-start border-4 border-info h-100">
             <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
               {t.thisMonth}
@@ -449,7 +447,7 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        <div className="col-md-3">
+        <div className="col-3">
           <div className="custom-card border-start border-4 border-success h-100">
             <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
               {t.totalIncomeFilter}
@@ -458,7 +456,7 @@ export default function AdminDashboard({
           </div>
         </div>
 
-        <div className="col-md-3">
+        <div className="col-3">
           <div
             className={`custom-card border-start border-4 h-100 ${
               selectedMonthStats.profit >= 0 ? 'border-success' : 'border-danger'
@@ -529,7 +527,7 @@ export default function AdminDashboard({
 
         {isCashOpen && (
           <div className="row g-3">
-            <div className="col-md-4">
+            <div className="col-4">
               <div className="p-3 rounded-3 border bg-success bg-opacity-10 border-success-subtle h-100">
                 <div className="small fw-semibold text-muted">{t.collectedCash}</div>
                 <div className="fs-5 fw-bold text-success mt-1">
@@ -538,7 +536,7 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <div className="col-md-4">
+            <div className="col-4">
               <div className="p-3 rounded-3 border bg-danger bg-opacity-10 border-danger-subtle h-100">
                 <div className="small fw-semibold text-muted">{t.pendingBalance}</div>
                 <div className="fs-5 fw-bold text-danger mt-1">
@@ -547,7 +545,7 @@ export default function AdminDashboard({
               </div>
             </div>
 
-            <div className="col-md-4">
+            <div className="col-4">
               <div className="p-3 rounded-3 border bg-warning bg-opacity-10 border-warning-subtle h-100">
                 <div className="small fw-semibold text-muted">{t.totalExpensesAll}</div>
                 <div className="fs-5 fw-bold text-warning-emphasis mt-1">
@@ -705,7 +703,6 @@ export default function AdminDashboard({
 
         {isReportOpen && (
           <>
-            {/* Muhtasari wa mauzo yaliyochujwa */}
             <div className="row g-2 p-3 mb-3 bg-light rounded border">
               <div className="col-6 col-md-3">
                 <div className="text-muted small">{t.filteredSummaryOrders}</div>
@@ -795,7 +792,6 @@ export default function AdminDashboard({
         )}
       </div>
 
-      {/* Modal ya Kuhariri Oda */}
       {editingOrder && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
