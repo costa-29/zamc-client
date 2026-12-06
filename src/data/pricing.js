@@ -1,0 +1,16 @@
+export const PRICE_LIST = [
+  { id: 'laundry',  name: 'Laundry (per KG)', price: 150 },
+  { id: 'shirt',    name: 'Shirt',            price: 150 },
+  { id: 'tshirt',   name: 'T-Shirt',          price: 120 },
+  { id: 'trouser',  name: 'Trouser',          price: 150 },
+  { id: 'skirt',    name: 'Skirt',            price: 200 },
+  { id: 'dress',    name: 'Dress',            price: 300 },
+  { id: 'suit2',    name: 'Suit (2 piece)',   price: 600 },
+  { id: 'suit3',    name: 'Suit (3 piece)',   price: 800 },
+  { id: 'jacket',   name: 'Jacket / Coat',    price: 400 },
+  { id: 'sweater',  name: 'Sweater',          price: 250 },
+  { id: 'bedsheet', name: 'Bed Sheet',        price: 300 },
+  { id: 'duvet',    name: 'Duvet',            price: 600 },
+  { id: 'blanket',  name: 'Blanket',          price: 700 },
+  { id: 'custom',   name: 'Custom Item (Type Price)', price: 0 },
+];

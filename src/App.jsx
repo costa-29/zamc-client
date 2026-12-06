@@ -1,0 +1,971 @@
+import { useEffect, useState } from 'react';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import StatsBar from './components/StatsBar';
+import NewOrderForm from './components/NewOrderForm';
+import OrdersTable from './components/OrdersTable';
+import AdminDashboard from './components/AdminDashboard';
+import ManageUsers from './components/ManageUsers';
+import StaffDashboard from './components/StaffDashboard';
+import { translations } from './translations';
+import * as api from './services/api';
+
+const {
+  fetchOrders,
+  createOrder,
+  patchOrder,
+  deleteOrder,
+  login,
+  setAuthToken,
+  fetchExpenses,
+  addExpense,
+  fetchUsers,
+  createUser,
+  deleteUser,
+  resetUserPassword,
+  updateUserStatus,
+  patchExpense,
+  deleteExpense,
+} = api;
+
+const deduplicateById = (list = []) => {
+  const seen = new Set();
+  const result = [];
+  for (const item of list) {
+    if (!item) continue;
+    const key = item.id ?? `${item.title}-${item.amount}-${item.created_at}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(item);
+  }
+  return result;
+};
+
+export default function App() {
+  const [user, setUser] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem('zamc_user');
+      return savedUser ? JSON.parse(savedUser) : null;
+    } catch (e) {
+      return null;
+    }
+  });
+
+  const [loginPhone, setLoginPhone] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState('');
+
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+
+  const [activeTab, setActiveTab] = useState(() => {
+    try {
+      const savedUser = localStorage.getItem('zamc_user');
+      if (savedUser) {
+        const parsed = JSON.parse(savedUser);
+        return parsed.role === 'admin' ? 'admin-home' : 'pos';
+      }
+    } catch (e) {
+      // ignore storage parse error
+    }
+    return 'pos';
+  });
+
+  const [lang, setLang] = useState('sw');
+  const t = translations[lang];
+
+  const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
+  const [isExpensesOpen, setIsExpensesOpen] = useState(true);
+  const [orders, setOrders] = useState([]);
+  const [expenses, setExpenses] = useState([]);
+  const [users, setUsers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [savingExpense, setSavingExpense] = useState(false);
+  const [refreshingExpenses, setRefreshingExpenses] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const [editingExpenseId, setEditingExpenseId] = useState(null);
+  const [editTitle, setEditTitle] = useState('');
+  const [editAmount, setEditAmount] = useState('');
+
+  const notify = (type, text) => {
+    setToast({ type, text });
+    setTimeout(() => setToast(null), 4000);
+  };
+
+  useEffect(() => {
+    try {
+      const savedToken = localStorage.getItem('zamc_token');
+      if (savedToken && typeof setAuthToken === 'function') {
+        setAuthToken(savedToken);
+      }
+    } catch (_e) {
+      // ignore storage error
+    }
+  }, []);
+
+  const refreshExpensesList = async (showFeedback = false) => {
+    setRefreshingExpenses(true);
+    try {
+      const expenseData = await fetchExpenses();
+      setExpenses(deduplicateById(Array.isArray(expenseData) ? expenseData : []));
+      if (showFeedback) {
+        notify(
+          'success',
+          lang === 'sw' ? 'Orodha ya matumizi imesasishwa.' : 'Expenses list refreshed.'
+        );
+      }
+    } catch (err) {
+      if (showFeedback) {
+        notify('danger', `Refresh failed: ${err.message}`);
+      }
+    } finally {
+      setRefreshingExpenses(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!user) return;
+
+    async function loadData() {
+      setLoading(true);
+      try {
+        const ordersData = await fetchOrders();
+        setOrders(Array.isArray(ordersData) ? ordersData : []);
+
+        const expenseData = await fetchExpenses();
+        setExpenses(deduplicateById(Array.isArray(expenseData) ? expenseData : []));
+
+        if (user.role === 'admin') {
+          const usersData = await fetchUsers();
+          setUsers(Array.isArray(usersData) ? usersData : []);
+        }
+      } catch (e) {
+        console.error('Data load error:', e);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [user]);
+
+  const handleLogin = async (e) => {
+    e.preventDefault();
+    if (loggingIn) return;
+    setLoginError('');
+    setLoggingIn(true);
+    try {
+      const data = await login(loginPhone, loginPassword);
+      setUser(data.user);
+
+      localStorage.setItem('zamc_user', JSON.stringify(data.user));
+      if (data?.token) {
+        localStorage.setItem('zamc_token', data.token);
+        if (typeof setAuthToken === 'function') setAuthToken(data.token);
+      }
+
+      if (data.user.role === 'admin') setActiveTab('admin-home');
+      else setActiveTab('pos');
+    } catch (err) {
+      setLoginError(err.message);
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
+  const handleLogout = (e) => {
+    e.preventDefault();
+    setMobileMenuOpen(false);
+    setUser(null);
+    setShowPassword(false);
+    localStorage.removeItem('zamc_user');
+    localStorage.removeItem('zamc_token');
+    if (typeof setAuthToken === 'function') setAuthToken(null);
+  };
+
+  const handleAddOrder = async (data) => {
+    try {
+      const created = await createOrder({ ...data, staffName: user.name });
+      setOrders((prev) => [created, ...prev]);
+      return true;
+    } catch (e) {
+      notify('danger', `Could not save: ${e.message}`);
+      return false;
+    }
+  };
+
+  const handleUpdateOrder = async (id, patch) => {
+    try {
+      const updated = await patchOrder(id, patch);
+      setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
+      notify(
+        'success',
+        lang === 'sw' ? `Oda #${id} imesasishwa.` : `Order #${id} updated.`
+      );
+    } catch (e) {
+      notify('danger', `Update failed: ${e.message}`);
+      throw e;
+    }
+  };
+
+  const handleDeleteOrder = async (id) => {
+    try {
+      await deleteOrder(id);
+      setOrders((prev) => prev.filter((o) => o.id !== id));
+      notify(
+        'success',
+        lang === 'sw' ? `Oda #${id} imefutwa.` : `Order #${id} deleted.`
+      );
+    } catch (e) {
+      notify('danger', `Delete failed: ${e.message}`);
+    }
+  };
+
+  const handleAddExpense = async (e) => {
+    e.preventDefault();
+    if (savingExpense) return;
+
+    const formEl = e.currentTarget;
+    const title = formEl.title.value.trim();
+    const amount = Number(formEl.amount.value);
+    if (!title || Number.isNaN(amount) || amount < 0) return;
+
+    setSavingExpense(true);
+    try {
+      const newExpense = await addExpense({ title, amount, recorded_by: user.name });
+      setExpenses((prev) => deduplicateById([newExpense, ...prev]));
+      formEl.reset();
+      notify(
+        'success',
+        lang === 'sw' ? 'Matumizi yamehifadhiwa.' : 'Expense recorded successfully'
+      );
+    } catch (err) {
+      notify('danger', `Failed to add expense: ${err.message}`);
+    } finally {
+      setSavingExpense(false);
+    }
+  };
+
+  const startEditExpense = (ex) => {
+    setEditingExpenseId(ex.id);
+    setEditTitle(ex.title || '');
+    setEditAmount(String(ex.amount ?? ''));
+  };
+
+  const cancelEditExpense = () => {
+    setEditingExpenseId(null);
+    setEditTitle('');
+    setEditAmount('');
+  };
+
+  const handleSaveEditExpense = async (e) => {
+    e.preventDefault();
+    if (!editingExpenseId || savingExpense) return;
+
+    const trimmedTitle = editTitle.trim();
+    const numericAmount = Number(editAmount);
+    if (!trimmedTitle || Number.isNaN(numericAmount) || numericAmount < 0) {
+      notify(
+        'danger',
+        lang === 'sw'
+          ? 'Weka jina halali na kiasi kisicho hasi.'
+          : 'Enter a valid title and non-negative amount.'
+      );
+      return;
+    }
+
+    const patchPayload = { title: trimmedTitle, amount: numericAmount };
+
+    setSavingExpense(true);
+    try {
+      let updatedItem = null;
+      if (typeof patchExpense === 'function') {
+        updatedItem = await patchExpense(editingExpenseId, patchPayload);
+      }
+
+      setExpenses((prev) =>
+        deduplicateById(
+          prev.map((item) =>
+            item.id === editingExpenseId
+              ? updatedItem && typeof updatedItem === 'object'
+                ? { ...item, ...updatedItem }
+                : { ...item, ...patchPayload }
+              : item
+          )
+        )
+      );
+
+      cancelEditExpense();
+      notify(
+        'success',
+        lang === 'sw' ? 'Matumizi yamesahihishwa.' : 'Expense updated successfully.'
+      );
+    } catch (err) {
+      notify('danger', `Update failed: ${err.message}`);
+    } finally {
+      setSavingExpense(false);
+    }
+  };
+
+  const handleDeleteExpense = async (ex) => {
+    const confirmText =
+      lang === 'sw'
+        ? `Una uhakika unataka kufuta matumizi "${ex.title}" (TZS ${Number(ex.amount).toLocaleString()})?`
+        : `Are you sure you want to delete expense "${ex.title}" (TZS ${Number(ex.amount).toLocaleString()})?`;
+
+    if (!window.confirm(confirmText)) return;
+
+    try {
+      if (typeof deleteExpense === 'function') {
+        await deleteExpense(ex.id);
+      }
+      setExpenses((prev) => prev.filter((item) => item.id !== ex.id));
+      if (editingExpenseId === ex.id) cancelEditExpense();
+      notify(
+        'success',
+        lang === 'sw' ? 'Matumizi yamefutwa.' : 'Expense deleted.'
+      );
+    } catch (err) {
+      notify('danger', `Delete failed: ${err.message}`);
+    }
+  };
+
+  const handleCreateUser = async (formData) => {
+    try {
+      const newUser = await createUser({ ...formData, role: 'staff' });
+      setUsers([...users, newUser]);
+      notify('success', 'Staff account created successfully');
+    } catch (err) {
+      notify('danger', `Failed to create: ${err.message}`);
+    }
+  };
+
+  const handleDeleteUser = async (id) => {
+    if (!window.confirm('Delete this staff member?')) return;
+    try {
+      await deleteUser(id);
+      setUsers(users.filter((u) => u.id !== id));
+      notify('success', 'Staff deleted');
+    } catch (err) {
+      notify('danger', err.message);
+    }
+  };
+
+  const handleResetPassword = async (id) => {
+    const newPassword = window.prompt('Enter new password:');
+    if (!newPassword) return;
+    try {
+      await resetUserPassword(id, newPassword);
+      notify('success', 'Password updated');
+    } catch (err) {
+      notify('danger', err.message);
+    }
+  };
+
+  const handleToggleStatus = async (id, currentStatus) => {
+    try {
+      const updated = await updateUserStatus(id, !currentStatus);
+      setUsers(users.map((u) => (u.id === id ? updated : u)));
+      notify('success', `User ${!currentStatus ? 'activated' : 'deactivated'}`);
+    } catch (err) {
+      notify('danger', err.message);
+    }
+  };
+
+  if (!user) {
+    return (
+      <div className="login-screen">
+        <div className="login-card">
+          <div className="d-flex justify-content-between align-items-center mb-3">
+            <span className="fw-bold text-primary">Zamc Cleaners</span>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary fw-bold"
+              onClick={() => setLang(lang === 'sw' ? 'en' : 'sw')}
+            >
+              {t.languageToggle}
+            </button>
+          </div>
+
+          <div className="text-center mb-4">
+            <h2 className="fw-bold mb-1">{t.loginTitle}</h2>
+            <p className="text-muted small mb-0">{t.loginSubtitle}</p>
+          </div>
+
+          {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
+
+          <form onSubmit={handleLogin}>
+            <div className="form-group">
+              <label className="form-label-custom">{t.phoneLabel}</label>
+              <input
+                type="text"
+                className="form-control-custom"
+                value={loginPhone}
+                onChange={(e) => setLoginPhone(e.target.value)}
+                placeholder="0000000000"
+                autoComplete="tel"
+                required
+              />
+            </div>
+
+            <div className="form-group">
+              <label className="form-label-custom">{t.passwordLabel}</label>
+              <div className="position-relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  className="form-control-custom pe-5"
+                  value={loginPassword}
+                  onChange={(e) => setLoginPassword(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="current-password"
+                  required
+                />
+                <button
+                  type="button"
+                  className="btn btn-link text-muted text-decoration-none position-absolute top-50 end-0 translate-middle-y px-2"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                >
+                  {showPassword ? 'Hide' : 'Show'}
+                </button>
+              </div>
+            </div>
+
+            <button type="submit" className="btn-primary-custom mt-3" disabled={loggingIn}>
+              {loggingIn ? (lang === 'sw' ? 'Inaingia…' : 'Signing in…') : t.loginBtn}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
+  const isAdmin = user.role === 'admin';
+  const normalizedUserName = String(user.name || '').trim().toLowerCase();
+  const visibleExpenses = isAdmin
+    ? expenses
+    : expenses.filter(
+        (ex) => String(ex.recorded_by || '').trim().toLowerCase() === normalizedUserName
+      );
+
+  const selectTab = (tabName) => {
+    setActiveTab(tabName);
+    setMobileMenuOpen(false);
+  };
+
+  return (
+    <div className="app-layout">
+      <div className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
+        <div className="sidebar-brand">
+          <svg
+            width="24"
+            height="24"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275 1.275L21 12l-5.813-1.912a2 2 0 0 1 1.275-1.275L12 3Z" />
+          </svg>
+          Zamc Cleaners
+        </div>
+
+        <div className="sidebar-nav">
+          {isAdmin && (
+            <a
+              href="#"
+              className={`nav-item-custom ${activeTab === 'admin-home' ? 'active' : ''}`}
+              onClick={(e) => {
+                e.preventDefault();
+                selectTab('admin-home');
+              }}
+            >
+              {t.dashboard}
+            </a>
+          )}
+
+          <a
+            href="#"
+            className={`nav-item-custom ${activeTab === 'pos' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              selectTab('pos');
+            }}
+          >
+            {isAdmin ? t.pos : t.staffDashboard}
+          </a>
+
+          <a
+            href="#"
+            className={`nav-item-custom ${activeTab === 'customers' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              selectTab('customers');
+            }}
+          >
+            {t.customers}
+          </a>
+
+          <a
+            href="#"
+            className={`nav-item-custom ${activeTab === 'expenses' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              selectTab('expenses');
+              refreshExpensesList(false);
+            }}
+          >
+            {t.expenses}
+          </a>
+
+          {isAdmin && (
+            <a
+              href="#"
+              className={`nav-item-custom ${activeTab === 'users' ? 'active' : ''}`}
+              onClick={(e) => {
+                e.preventDefault();
+                selectTab('users');
+              }}
+            >
+              {t.manageUsers}
+            </a>
+          )}
+
+          <a
+            href="#"
+            className="nav-item-custom"
+            onClick={handleLogout}
+            style={{ marginTop: 'auto' }}
+          >
+            {t.logout}
+          </a>
+        </div>
+      </div>
+
+      <div
+        className={`mobile-sidebar-backdrop ${mobileMenuOpen ? 'show' : ''}`}
+        onClick={() => setMobileMenuOpen(false)}
+      />
+
+      <div className="main-content">
+        <header className="top-header">
+          <div className="d-flex align-items-center gap-2 min-w-0">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary d-md-none fw-bold"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label="Toggle Menu"
+            >
+              ☰
+            </button>
+            <h1 className="h5 mb-0 fw-bold text-capitalize text-truncate">
+              {activeTab === 'pos' && !isAdmin
+                ? t.staffDashboard
+                : activeTab === 'expenses'
+                ? t.expenses
+                : activeTab === 'customers'
+                ? t.customers
+                : activeTab === 'users'
+                ? t.manageUsers
+                : activeTab.replace('-', ' ')}
+            </h1>
+          </div>
+
+          <div className="d-flex align-items-center gap-2 gap-sm-3 flex-shrink-0">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary fw-bold"
+              onClick={() => setLang(lang === 'sw' ? 'en' : 'sw')}
+            >
+              {t.languageToggle}
+            </button>
+
+            <div className="text-end d-none d-sm-block">
+              <div className="fw-bold text-dark" style={{ fontSize: '0.875rem' }}>
+                {user.name}
+              </div>
+              <div className="text-muted text-capitalize" style={{ fontSize: '0.75rem' }}>
+                {user.role}
+              </div>
+            </div>
+            <div
+              className={`text-white rounded-circle d-flex align-items-center justify-content-center fw-bold ${
+                isAdmin ? 'bg-danger' : 'bg-primary'
+              }`}
+              style={{ width: '38px', height: '38px' }}
+            >
+              {user.name.charAt(0)}
+            </div>
+          </div>
+        </header>
+
+        <main className="content-area">
+          {activeTab === 'admin-home' && isAdmin && (
+            <AdminDashboard
+              orders={orders}
+              expenses={expenses}
+              lang={lang}
+              isAdmin={isAdmin}
+              onUpdateOrder={handleUpdateOrder}
+              onDeleteOrder={handleDeleteOrder}
+            />
+          )}
+
+          {['pos', 'customers'].includes(activeTab) &&
+            (isAdmin ? (
+              <StatsBar orders={orders} lang={lang} />
+            ) : (
+              <StaffDashboard orders={orders} user={user} lang={lang} />
+            ))}
+
+          {activeTab === 'pos' && (
+            <div className="row g-4">
+              <div className="col-xl-5">
+                <NewOrderForm
+                  onAdd={handleAddOrder}
+                  notify={notify}
+                  lang={lang}
+                  orders={orders}
+                />
+              </div>
+              <div className="col-xl-7">
+                {loading ? (
+                  <div className="custom-card text-center py-5 text-muted">{t.loading}</div>
+                ) : (
+                  <OrdersTable
+                    orders={orders}
+                    onUpdate={handleUpdateOrder}
+                    onDelete={handleDeleteOrder}
+                    notify={notify}
+                    lang={lang}
+                    isAdmin={isAdmin}
+                  />
+                )}
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'customers' && (
+            <div className="custom-card">
+              <div
+                className="d-flex justify-content-between align-items-center"
+                style={{ cursor: 'pointer' }}
+                onClick={() => setIsDirectoryOpen(!isDirectoryOpen)}
+              >
+                <h4 className="fw-bold mb-0">{t.customers}</h4>
+                <button type="button" className="btn btn-sm btn-outline-secondary">
+                  {isDirectoryOpen
+                    ? lang === 'sw'
+                      ? 'Ficha Jedwali ▲'
+                      : 'Hide Table ▲'
+                    : lang === 'sw'
+                    ? 'Onyesha Jedwali ▼'
+                    : 'Show Table ▼'}
+                </button>
+              </div>
+
+              {isDirectoryOpen && (
+                <div className="table-responsive mt-4 pt-3 border-top">
+                  <table className="table-custom">
+                    <thead>
+                      <tr>
+                        <th>{lang === 'sw' ? 'Jina la Mteja' : 'Customer Name'}</th>
+                        <th>{lang === 'sw' ? 'Namba ya Simu' : 'Phone Number'}</th>
+                        <th>{lang === 'sw' ? 'Jumla ya Oda' : 'Total Orders'}</th>
+                        <th>{lang === 'sw' ? 'Jumla Aliyolipa' : 'Total Spent'}</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {Array.from(new Set(orders.map((o) => o.phone))).map((phone) => {
+                        const customerOrders = orders.filter((o) => o.phone === phone);
+                        const latestOrder = customerOrders[0];
+                        const totalSpent = customerOrders.reduce((s, o) => s + o.total, 0);
+                        return (
+                          <tr key={phone}>
+                            <td className="fw-bold">{latestOrder.customerName}</td>
+                            <td>{phone}</td>
+                            <td>{customerOrders.length}</td>
+                            <td className="fw-bold">TZS {totalSpent.toLocaleString()}</td>
+                          </tr>
+                        );
+                      })}
+                      {orders.length === 0 && (
+                        <tr>
+                          <td colSpan="4" className="text-center py-4 text-muted">
+                            {lang === 'sw' ? 'Hakuna wateja bado.' : 'No customers yet.'}
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'expenses' && (
+            <div className="row g-4">
+              <div className="col-md-4">
+                <div className="custom-card">
+                  <h4 className="fw-bold mb-4">
+                    {editingExpenseId
+                      ? lang === 'sw'
+                        ? 'Hariri Matumizi'
+                        : 'Edit Expense'
+                      : lang === 'sw'
+                      ? 'Weka Matumizi'
+                      : 'Record Expense'}
+                  </h4>
+
+                  {editingExpenseId ? (
+                    <form onSubmit={handleSaveEditExpense}>
+                      <div className="form-group">
+                        <label className="form-label-custom">
+                          {lang === 'sw' ? 'Jina la Matumizi' : 'Expense Title'}
+                        </label>
+                        <input
+                          type="text"
+                          className="form-control-custom"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label-custom">
+                          {lang === 'sw' ? 'Kiasi (TZS)' : 'Amount (TZS)'}
+                        </label>
+                        <input
+                          type="number"
+                          min="0"
+                          className="form-control-custom"
+                          value={editAmount}
+                          onChange={(e) => setEditAmount(e.target.value)}
+                          required
+                        />
+                      </div>
+                      <div className="d-flex gap-2 mt-2">
+                        <button
+                          type="submit"
+                          className="btn-primary-custom"
+                          disabled={savingExpense}
+                        >
+                          {savingExpense
+                            ? lang === 'sw'
+                              ? 'Inahifadhi…'
+                              : 'Saving…'
+                            : lang === 'sw'
+                            ? 'Hifadhi Mabadiliko'
+                            : 'Save Changes'}
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary"
+                          disabled={savingExpense}
+                          onClick={cancelEditExpense}
+                        >
+                          {lang === 'sw' ? 'Ghairi' : 'Cancel'}
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleAddExpense}>
+                      <div className="form-group">
+                        <label className="form-label-custom">
+                          {lang === 'sw' ? 'Jina la Matumizi' : 'Expense Title'}
+                        </label>
+                        <input
+                          name="title"
+                          type="text"
+                          className="form-control-custom"
+                          placeholder={
+                            lang === 'sw' ? 'Mfano: Sabuni, Umeme' : 'e.g. Soap, Electricity'
+                          }
+                          required
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label className="form-label-custom">
+                          {lang === 'sw' ? 'Kiasi (TZS)' : 'Amount (TZS)'}
+                        </label>
+                        <input
+                          name="amount"
+                          type="number"
+                          min="0"
+                          className="form-control-custom"
+                          required
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        className="btn-primary-custom mt-2"
+                        disabled={savingExpense}
+                      >
+                        {savingExpense
+                          ? lang === 'sw'
+                            ? 'Inahifadhi…'
+                            : 'Saving…'
+                          : lang === 'sw'
+                          ? 'Hifadhi Matumizi'
+                          : 'Save Expense'}
+                      </button>
+                    </form>
+                  )}
+                </div>
+              </div>
+
+              <div className="col-md-8">
+                <div className="custom-card">
+                  <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
+                    <div
+                      className="d-flex align-items-center gap-3"
+                      style={{ cursor: 'pointer' }}
+                      onClick={() => setIsExpensesOpen(!isExpensesOpen)}
+                    >
+                      <h4 className="fw-bold mb-0">
+                        {isAdmin
+                          ? lang === 'sw'
+                            ? 'Historia ya Matumizi'
+                            : 'Expense History'
+                          : lang === 'sw'
+                          ? 'Matumizi Yangu'
+                          : 'My Recorded Expenses'}
+                      </h4>
+                      <span className="badge bg-light text-dark border">
+                        {visibleExpenses.length}
+                      </span>
+                    </div>
+
+                    <div className="d-flex align-items-center gap-2">
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-primary"
+                        disabled={refreshingExpenses}
+                        onClick={() => refreshExpensesList(true)}
+                      >
+                        {refreshingExpenses
+                          ? lang === 'sw'
+                            ? 'Inasasisha…'
+                            : 'Refreshing…'
+                          : lang === 'sw'
+                          ? '🔄 Sasisha'
+                          : '🔄 Refresh'}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-outline-secondary"
+                        onClick={() => setIsExpensesOpen(!isExpensesOpen)}
+                      >
+                        {isExpensesOpen
+                          ? lang === 'sw'
+                            ? 'Ficha Jedwali ▲'
+                            : 'Hide Table ▲'
+                          : lang === 'sw'
+                          ? 'Onyesha Jedwali ▼'
+                          : 'Show Table ▼'}
+                      </button>
+                    </div>
+                  </div>
+
+                  {isExpensesOpen && (
+                    <div className="table-responsive mt-4 pt-3 border-top">
+                      <table className="table-custom mb-0">
+                        <thead>
+                          <tr>
+                            <th>{lang === 'sw' ? 'Tarehe' : 'Date'}</th>
+                            <th>{lang === 'sw' ? 'Jina' : 'Title'}</th>
+                            <th>{lang === 'sw' ? 'Aliyeweka' : 'Recorded By'}</th>
+                            <th className="text-end">{lang === 'sw' ? 'Kiasi' : 'Amount'}</th>
+                            {isAdmin && (
+                              <th className="text-end">
+                                {lang === 'sw' ? 'Hatua' : 'Action'}
+                              </th>
+                            )}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {visibleExpenses.map((ex) => (
+                            <tr key={ex.id}>
+                              <td>{new Date(ex.created_at).toLocaleDateString()}</td>
+                              <td className="fw-bold">{ex.title}</td>
+                              <td>{ex.recorded_by}</td>
+                              <td className="text-end text-danger fw-bold">
+                                - TZS {Number(ex.amount).toLocaleString()}
+                              </td>
+                              {isAdmin && (
+                                <td className="text-end">
+                                  <div className="d-inline-flex gap-1">
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-primary py-0 px-2"
+                                      title={lang === 'sw' ? 'Hariri' : 'Edit'}
+                                      onClick={() => startEditExpense(ex)}
+                                    >
+                                      ✏️
+                                    </button>
+                                    <button
+                                      type="button"
+                                      className="btn btn-sm btn-outline-danger py-0 px-2"
+                                      title={lang === 'sw' ? 'Futa' : 'Delete'}
+                                      onClick={() => handleDeleteExpense(ex)}
+                                    >
+                                      🗑️
+                                    </button>
+                                  </div>
+                                </td>
+                              )}
+                            </tr>
+                          ))}
+                          {visibleExpenses.length === 0 && (
+                            <tr>
+                              <td colSpan={isAdmin ? '5' : '4'} className="text-center py-4 text-muted">
+                                {lang === 'sw'
+                                  ? 'Hakuna matumizi yaliyowekwa bado.'
+                                  : 'No expenses recorded yet.'}
+                              </td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {activeTab === 'users' && isAdmin && (
+            <ManageUsers
+              users={users}
+              onCreate={handleCreateUser}
+              onDelete={handleDeleteUser}
+              onReset={handleResetPassword}
+              onToggle={handleToggleStatus}
+              lang={lang}
+            />
+          )}
+        </main>
+      </div>
+
+      {toast && (
+        <div
+          className="toast show position-fixed bottom-0 end-0 m-4 shadow-lg border-0"
+          style={{ zIndex: 2000, borderRadius: '0.5rem' }}
+        >
+          <div
+            className={`toast-header text-white border-0 bg-${toast.type}`}
+            style={{ borderTopLeftRadius: '0.5rem', borderTopRightRadius: '0.5rem' }}
+          >
+            <strong className="me-auto">
+              {toast.type === 'danger' ? 'Error' : 'Success'}
+            </strong>
+            <button
+              className="btn-close btn-close-white"
+              onClick={() => setToast(null)}
+            />
+          </div>
+          <div className="toast-body fw-medium">{toast.text}</div>
+        </div>
+      )}
+    </div>
+  );
+}

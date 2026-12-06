@@ -1,0 +1,157 @@
+const RAW_API_URL = import.meta.env.VITE_API_URL || 'http://localhost:4000';
+const API = RAW_API_URL.replace(/\/+$/, '');
+
+if (import.meta.env.PROD && /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.)/i.test(API)) {
+  console.warn('[Security] VITE_API_URL points to a local/LAN address in production.');
+}
+
+let authToken = null;
+let onUnauthorized = null;
+
+export function setAuthToken(token) {
+  authToken = token || null;
+}
+
+export function setUnauthorizedHandler(handler) {
+  onUnauthorized = typeof handler === 'function' ? handler : null;
+}
+
+const cleanSmsValue = (val) =>
+  String(val ?? '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+
+async function req(path, opts = {}, { timeoutMs = 15000 } = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (opts.body) headers['Content-Type'] = 'application/json';
+  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+  let res;
+  try {
+    res = await fetch(`${API}${path}`, {
+      ...opts,
+      headers,
+      signal: opts.signal || controller.signal,
+    });
+  } catch (e) {
+    if (e?.name === 'AbortError') {
+      throw new Error('Request timed out — check your connection');
+    }
+    throw new Error('Network error — check your connection');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  if (res.status === 401) {
+    authToken = null;
+    if (onUnauthorized) {
+      onUnauthorized();
+    }
+    throw new Error('Session expired. Please log in again.');
+  }
+
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body.error || `${res.status} ${res.statusText}`);
+  }
+
+  if (res.status === 204) return null;
+  const text = await res.text();
+  return text ? JSON.parse(text) : null;
+}
+
+// --- ORDERS ---
+export const fetchOrders = () => req('/api/orders');
+export const createOrder = (data) =>
+  req('/api/orders', { method: 'POST', body: JSON.stringify(data) });
+export const patchOrder = (id, patch) =>
+  req(`/api/orders/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+export const deleteOrder = (id) =>
+  req(`/api/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+// --- SMS ---
+export function sendSms(to, message) {
+  return req('/api/sms/send', {
+    method: 'POST',
+    body: JSON.stringify({ to: cleanSmsValue(to), message: String(message ?? '').trim() }),
+  });
+}
+
+export function personalize(template, order) {
+  const totalNum = Number(String(order.total ?? 0).replace(/,/g, '')) || 0;
+  const paidNum =
+    order.paymentStatus === 'paid'
+      ? totalNum
+      : Number(String(order.amountPaid ?? 0).replace(/,/g, '')) || 0;
+  const balanceNum =
+    order.balance !== undefined
+      ? Number(String(order.balance).replace(/,/g, '')) || 0
+      : Math.max(0, totalNum - paidNum);
+
+  const itemsText = Array.isArray(order.items)
+    ? order.items
+        .map((i) => `${cleanSmsValue(i.qty)}x ${cleanSmsValue(i.name)}`)
+        .join(', ')
+    : '';
+
+  const firstName = cleanSmsValue((order.customerName || 'Customer').split(' ')[0]);
+
+  return String(template ?? '')
+    .replaceAll('{name}', firstName)
+    .replaceAll('{id}', cleanSmsValue(order.id ?? ''))
+    .replaceAll('{total}', totalNum.toLocaleString())
+    .replaceAll('{paid}', paidNum.toLocaleString())
+    .replaceAll('{balance}', balanceNum.toLocaleString())
+    .replaceAll('{items}', itemsText);
+}
+
+// --- AUTH & USERS ---
+export const login = (phone, password) =>
+  req('/api/auth/login', {
+    method: 'POST',
+    body: JSON.stringify({
+      phone: String(phone ?? '').trim(),
+      password: String(password ?? ''),
+    }),
+  });
+
+export const fetchUsers = () => req('/api/users');
+
+export const createUser = (data) =>
+  req('/api/users', { method: 'POST', body: JSON.stringify(data) });
+
+export const deleteUser = (id) =>
+  req(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
+export const resetUserPassword = (id, password) =>
+  req(`/api/users/${encodeURIComponent(id)}/password`, {
+    method: 'PATCH',
+    body: JSON.stringify({ password }),
+  });
+
+export const updateUserStatus = (id, is_active) =>
+  req(`/api/users/${encodeURIComponent(id)}/status`, {
+    method: 'PATCH',
+    body: JSON.stringify({ is_active }),
+  });
+
+// --- EXPENSES ---
+export const fetchExpenses = () => req('/api/expenses');
+
+export const addExpense = (data) =>
+  req('/api/expenses', { method: 'POST', body: JSON.stringify(data) });
+
+export const patchExpense = (id, patch) =>
+  req(`/api/expenses/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch),
+  });
+
+export const deleteExpense = (id) =>
+  req(`/api/expenses/${encodeURIComponent(id)}`, { method: 'DELETE' });
