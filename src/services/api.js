@@ -21,7 +21,7 @@ const cleanSmsValue = (val) =>
     .replace(/[\r\n]+/g, ' ')
     .trim();
 
-async function req(path, opts = {}, { timeoutMs = 15000 } = {}) {
+async function req(path, opts = {}, { timeoutMs = 60000 } = {}) {
   const headers = { ...(opts.headers || {}) };
   if (opts.body) headers['Content-Type'] = 'application/json';
   if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
