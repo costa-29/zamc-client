@@ -1,7 +1,7 @@
 import { useState } from 'react';
 
 export default function ManageUsers({ users, onCreate, onDelete, onReset, onToggle, lang }) {
-  const [form, setForm] = useState({ name: '', phone: '', password: '' });
+  const [form, setForm] = useState({ name: '', phone: '', password: '', role: 'staff' });
   const [loading, setLoading] = useState(false);
   const [isUsersOpen, setIsUsersOpen] = useState(false);
 
@@ -14,6 +14,9 @@ export default function ManageUsers({ users, onCreate, onDelete, onReset, onTogg
       phonePlaceholder: 'Mfano: 0712345678',
       password: 'Nenosiri (Password)',
       pwdPlaceholder: 'Weka nenosiri',
+      role: 'Wajibu (Role)',
+      roleStaff: 'Mfanyakazi (Staff)',
+      roleAdmin: 'Msimamizi (Admin)',
       creating: 'Inaunda...',
       createBtn: 'Unda Akaunti',
       fillAll: 'Jaza sehemu zote',
@@ -33,13 +36,16 @@ export default function ManageUsers({ users, onCreate, onDelete, onReset, onTogg
       delete: 'Futa',
     },
     en: {
-      addStaff: 'Add New Staff',
+      addStaff: 'Add New User',
       fullName: 'Full Name',
       namePlaceholder: 'e.g. Juma Staff',
       phone: 'Phone (Username)',
       phonePlaceholder: 'e.g. 0712345678',
       password: 'Password',
       pwdPlaceholder: 'Create password',
+      role: 'Role',
+      roleStaff: 'Staff',
+      roleAdmin: 'Admin',
       creating: 'Creating...',
       createBtn: 'Create Account',
       fillAll: 'Fill all fields',
@@ -68,7 +74,7 @@ export default function ManageUsers({ users, onCreate, onDelete, onReset, onTogg
     
     setLoading(true);
     await onCreate(form);
-    setForm({ name: '', phone: '', password: '' });
+    setForm({ name: '', phone: '', password: '', role: 'staff' });
     setLoading(false);
   };
 
@@ -108,6 +114,20 @@ export default function ManageUsers({ users, onCreate, onDelete, onReset, onTogg
                 placeholder={t.pwdPlaceholder}
               />
             </div>
+            
+            {/* 👇 ADDED ROLE DROPDOWN HERE */}
+            <div className="form-group">
+              <label className="form-label-custom">{t.role}</label>
+              <select
+                className="form-control-custom"
+                value={form.role}
+                onChange={(e) => setForm({ ...form, role: e.target.value })}
+              >
+                <option value="staff">{t.roleStaff}</option>
+                <option value="admin">{t.roleAdmin}</option>
+              </select>
+            </div>
+
             <button type="submit" className="btn-primary-custom mt-3" disabled={loading}>
               {loading ? t.creating : t.createBtn}
             </button>

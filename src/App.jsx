@@ -332,9 +332,10 @@ export default function App() {
 
   const handleCreateUser = async (formData) => {
     try {
-      const newUser = await createUser({ ...formData, role: 'staff' });
+      // 👇 FIXED: Now passes the role from the form instead of hardcoding 'staff'
+      const newUser = await createUser(formData);
       setUsers([...users, newUser]);
-      notify('success', 'Staff account created successfully');
+      notify('success', 'User account created successfully');
     } catch (err) {
       notify('danger', `Failed to create: ${err.message}`);
     }
