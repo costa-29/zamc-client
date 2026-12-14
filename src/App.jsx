@@ -25,6 +25,8 @@ const {
   updateUserStatus,
   patchExpense,
   deleteExpense,
+  updateCustomer, // 👈 New
+  deleteCustomer, // 👈 New
 } = api;
 
 const deduplicateById = (list = []) => {
@@ -88,6 +90,12 @@ export default function App() {
   const [editingExpenseId, setEditingExpenseId] = useState(null);
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
+
+  // 👇 New state for editing customers
+  const [editingCustomer, setEditingCustomer] = useState(null);
+  const [editCustomerName, setEditCustomerName] = useState('');
+  const [editCustomerPhone, setEditCustomerPhone] = useState('');
+  const [savingCustomer, setSavingCustomer] = useState(false);
 
   const notify = (type, text) => {
     setToast({ type, text });
@@ -373,6 +381,56 @@ export default function App() {
     }
   };
 
+  // 👇 New handler for editing customers
+  const handleEditCustomerClick = (customer) => {
+    setEditingCustomer(customer);
+    setEditCustomerName(customer.name);
+    setEditCustomerPhone(customer.phone);
+  };
+
+  const handleSaveCustomerEdit = async (e) => {
+    e.preventDefault();
+    if (!editingCustomer || savingCustomer) return;
+
+    setSavingCustomer(true);
+    try {
+      await updateCustomer(editingCustomer.id, {
+        name: editCustomerName,
+        phone: editCustomerPhone,
+      });
+      
+      const ordersData = await fetchOrders();
+      setOrders(Array.isArray(ordersData) ? ordersData : []);
+      
+      notify('success', lang === 'sw' ? 'Mteja amesahihishwa.' : 'Customer updated successfully.');
+      setEditingCustomer(null);
+    } catch (err) {
+      notify('danger', `Update failed: ${err.message}`);
+    } finally {
+      setSavingCustomer(false);
+    }
+  };
+
+  // 👇 New handler for deleting customers
+  const handleDeleteCustomer = async (customer) => {
+    const confirmText = lang === 'sw'
+      ? `Una uhakika unataka kufuta mteja "${customer.name}"?`
+      : `Are you sure you want to delete customer "${customer.name}"?`;
+    
+    if (!window.confirm(confirmText)) return;
+
+    try {
+      await deleteCustomer(customer.id);
+      
+      const ordersData = await fetchOrders();
+      setOrders(Array.isArray(ordersData) ? ordersData : []);
+      
+      notify('success', lang === 'sw' ? 'Mteja amefutwa.' : 'Customer deleted.');
+    } catch (err) {
+      notify('danger', `Delete failed: ${err.message}`);
+    }
+  };
+
   if (!user) {
     return (
       <div className="login-screen">
@@ -458,6 +516,7 @@ export default function App() {
     const latestOrder = customerOrders[0];
     const totalSpent = customerOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
     return {
+      id: latestOrder.customerId, // 👈 We need the ID for editing/deleting
       phone,
       name: latestOrder.customerName,
       orderCount: customerOrders.length,
@@ -632,7 +691,6 @@ export default function App() {
             />
           )}
 
-          {/* 👇 FIXED: StatsBar ONLY shows on POS page */}
           {activeTab === 'pos' &&
             (isAdmin ? (
               <StatsBar orders={orders} lang={lang} />
@@ -709,6 +767,7 @@ export default function App() {
                         <th>{lang === 'sw' ? 'Namba ya Simu' : 'Phone Number'}</th>
                         <th>{lang === 'sw' ? 'Jumla ya Oda' : 'Total Orders'}</th>
                         <th>{lang === 'sw' ? 'Jumla Aliyolipa' : 'Total Spent'}</th>
+                        <th className="text-end">{lang === 'sw' ? 'Vitendo' : 'Actions'}</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -718,11 +777,29 @@ export default function App() {
                           <td>{c.phone}</td>
                           <td>{c.orderCount}</td>
                           <td className="fw-bold">TZS {c.totalSpent.toLocaleString()}</td>
+                          <td className="text-end">
+                            <div className="d-inline-flex gap-1">
+                              <button
+                                className="btn btn-sm btn-outline-primary py-0 px-2"
+                                title={lang === 'sw' ? 'Hariri' : 'Edit'}
+                                onClick={() => handleEditCustomerClick(c)}
+                              >
+                                ✏️
+                              </button>
+                              <button
+                                className="btn btn-sm btn-outline-danger py-0 px-2"
+                                title={lang === 'sw' ? 'Futa' : 'Delete'}
+                                onClick={() => handleDeleteCustomer(c)}
+                              >
+                                🗑️
+                              </button>
+                            </div>
+                          </td>
                         </tr>
                       ))}
                       {filteredCustomers.length === 0 && (
                         <tr>
-                          <td colSpan="4" className="text-center py-4 text-muted">
+                          <td colSpan="5" className="text-center py-4 text-muted">
                             {lang === 'sw' ? 'Hakuna wateja waliopatikana.' : 'No customers found.'}
                           </td>
                         </tr>
@@ -977,6 +1054,55 @@ export default function App() {
           )}
         </main>
       </div>
+
+      {/* 👇 Modal ya Kuhariri Mteja (Customer Edit Modal) */}
+      {editingCustomer && (
+        <div
+          className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
+          style={{ backgroundColor: 'rgba(0, 0, 0, 0.45)', zIndex: 3000, overflowY: 'auto' }}
+        >
+          <div className="bg-white rounded-3 shadow-lg p-4 w-100 my-auto" style={{ maxWidth: '400px' }}>
+            <h5 className="fw-bold mb-3">
+              {lang === 'sw' ? 'Hariri Mteja' : 'Edit Customer'}
+            </h5>
+            <form onSubmit={handleSaveCustomerEdit}>
+              <div className="mb-3">
+                <label className="form-label small fw-semibold">{lang === 'sw' ? 'Jina Kamili' : 'Full Name'}</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={editCustomerName}
+                  onChange={(e) => setEditCustomerName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="mb-4">
+                <label className="form-label small fw-semibold">{lang === 'sw' ? 'Namba ya Simu' : 'Phone Number'}</label>
+                <input
+                  type="text"
+                  className="form-control"
+                  value={editCustomerPhone}
+                  onChange={(e) => setEditCustomerPhone(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="d-flex justify-content-end gap-2">
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary"
+                  onClick={() => setEditingCustomer(null)}
+                  disabled={savingCustomer}
+                >
+                  {lang === 'sw' ? 'Ghairi' : 'Cancel'}
+                </button>
+                <button type="submit" className="btn btn-primary" disabled={savingCustomer}>
+                  {savingCustomer ? (lang === 'sw' ? 'Inahifadhi…' : 'Saving…') : (lang === 'sw' ? 'Hifadhi' : 'Save')}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {toast && (
         <div
