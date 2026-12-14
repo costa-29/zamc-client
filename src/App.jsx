@@ -632,7 +632,8 @@ export default function App() {
             />
           )}
 
-          {['pos', 'customers'].includes(activeTab) &&
+          {/* 👇 FIXED: StatsBar ONLY shows on POS page, not customers */}
+          {activeTab === 'pos' &&
             (isAdmin ? (
               <StatsBar orders={orders} lang={lang} />
             ) : (
