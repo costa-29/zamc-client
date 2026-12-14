@@ -75,6 +75,7 @@ export default function App() {
   const t = translations[lang];
 
   const [isDirectoryOpen, setIsDirectoryOpen] = useState(false);
+  const [customerSearch, setCustomerSearch] = useState('');
   const [isExpensesOpen, setIsExpensesOpen] = useState(true);
   const [orders, setOrders] = useState([]);
   const [expenses, setExpenses] = useState([]);
@@ -332,7 +333,6 @@ export default function App() {
 
   const handleCreateUser = async (formData) => {
     try {
-      // 👇 FIXED: Now passes the role from the form instead of hardcoding 'staff'
       const newUser = await createUser(formData);
       setUsers([...users, newUser]);
       notify('success', 'User account created successfully');
@@ -452,6 +452,27 @@ export default function App() {
     setActiveTab(tabName);
     setMobileMenuOpen(false);
   };
+
+  const uniqueCustomers = Array.from(new Set(orders.map((o) => o.phone))).map((phone) => {
+    const customerOrders = orders.filter((o) => o.phone === phone);
+    const latestOrder = customerOrders[0];
+    const totalSpent = customerOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+    return {
+      phone,
+      name: latestOrder.customerName,
+      orderCount: customerOrders.length,
+      totalSpent,
+    };
+  });
+
+  const filteredCustomers = uniqueCustomers.filter((c) => {
+    const q = customerSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.phone.toLowerCase().includes(q)
+    );
+  });
 
   return (
     <div className="app-layout">
@@ -647,13 +668,13 @@ export default function App() {
 
           {activeTab === 'customers' && (
             <div className="custom-card">
-              <div
-                className="d-flex justify-content-between align-items-center"
-                style={{ cursor: 'pointer' }}
-                onClick={() => setIsDirectoryOpen(!isDirectoryOpen)}
-              >
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h4 className="fw-bold mb-0">{t.customers}</h4>
-                <button type="button" className="btn btn-sm btn-outline-secondary">
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-secondary"
+                  onClick={() => setIsDirectoryOpen(!isDirectoryOpen)}
+                >
                   {isDirectoryOpen
                     ? lang === 'sw'
                       ? 'Ficha Jedwali ▲'
@@ -663,6 +684,20 @@ export default function App() {
                     : 'Show Table ▼'}
                 </button>
               </div>
+
+              {isDirectoryOpen && (
+                <div className="mb-3">
+                  <input
+                    type="text"
+                    className="form-control-custom"
+                    placeholder={
+                      lang === 'sw' ? 'Tafuta jina au namba ya simu...' : 'Search name or phone...'
+                    }
+                    value={customerSearch}
+                    onChange={(e) => setCustomerSearch(e.target.value)}
+                  />
+                </div>
+              )}
 
               {isDirectoryOpen && (
                 <div className="table-responsive mt-4 pt-3 border-top">
@@ -676,23 +711,18 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody>
-                      {Array.from(new Set(orders.map((o) => o.phone))).map((phone) => {
-                        const customerOrders = orders.filter((o) => o.phone === phone);
-                        const latestOrder = customerOrders[0];
-                        const totalSpent = customerOrders.reduce((s, o) => s + o.total, 0);
-                        return (
-                          <tr key={phone}>
-                            <td className="fw-bold">{latestOrder.customerName}</td>
-                            <td>{phone}</td>
-                            <td>{customerOrders.length}</td>
-                            <td className="fw-bold">TZS {totalSpent.toLocaleString()}</td>
-                          </tr>
-                        );
-                      })}
-                      {orders.length === 0 && (
+                      {filteredCustomers.map((c) => (
+                        <tr key={c.phone}>
+                          <td className="fw-bold">{c.name}</td>
+                          <td>{c.phone}</td>
+                          <td>{c.orderCount}</td>
+                          <td className="fw-bold">TZS {c.totalSpent.toLocaleString()}</td>
+                        </tr>
+                      ))}
+                      {filteredCustomers.length === 0 && (
                         <tr>
                           <td colSpan="4" className="text-center py-4 text-muted">
-                            {lang === 'sw' ? 'Hakuna wateja bado.' : 'No customers yet.'}
+                            {lang === 'sw' ? 'Hakuna wateja waliopatikana.' : 'No customers found.'}
                           </td>
                         </tr>
                       )}
