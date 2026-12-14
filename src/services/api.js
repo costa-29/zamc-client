@@ -141,6 +141,16 @@ export const updateUserStatus = (id, is_active) =>
     body: JSON.stringify({ is_active }),
   });
 
+// --- CUSTOMERS (New) ---
+export const updateCustomer = (id, data) =>
+  req(`/api/customers/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+
+export const deleteCustomer = (id) =>
+  req(`/api/customers/${encodeURIComponent(id)}`, { method: 'DELETE' });
+
 // --- EXPENSES ---
 export const fetchExpenses = () => req('/api/expenses');
 
