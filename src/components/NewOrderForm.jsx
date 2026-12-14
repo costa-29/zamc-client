@@ -30,11 +30,12 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
   const [phone, setPhone] = useState('');
   const [autofilledName, setAutofilledName] = useState('');
   const [rows, setRows] = useState([newRow()]);
-  const [paymentStatus, setPaymentStatus] = useState('unpaid'); // 'unpaid' | 'deposit' | 'paid'
+  const [paymentStatus, setPaymentStatus] = useState('unpaid');
   const [depositAmount, setDepositAmount] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [pendingPayload, setPendingPayload] = useState(null);
+  const [createdOrder, setCreatedOrder] = useState(null); // 👈 New state for success screen
 
   const texts = {
     sw: {
@@ -74,6 +75,10 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       previewSub: 'Thibitisha taarifa za mteja na malipo kabla ya kuhifadhi na kutuma SMS',
       cancelBtn: 'Rudi Kuhariri',
       confirmSaveBtn: 'Thibitisha na Hifadhi',
+      successTitle: 'Oda Imehifadhiwa!',
+      successSub: 'Oda imehifadhiwa kikamilifu.',
+      printNowBtn: '🖨️ Chapisha Risiti',
+      newOrderBtn: 'Anza Oda Mpya',
     },
     en: {
       title: 'Create New Order',
@@ -112,6 +117,10 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       previewSub: 'Review customer details, items, and payment before saving & sending SMS',
       cancelBtn: 'Back to Edit',
       confirmSaveBtn: 'Confirm & Save Order',
+      successTitle: 'Order Saved!',
+      successSub: 'Order has been saved successfully.',
+      printNowBtn: '🖨️ Print Receipt Now',
+      newOrderBtn: 'Start New Order',
     },
   };
 
@@ -226,18 +235,90 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         amountPaid: pendingPayload.amountPaid,
       });
       if (ok) {
-        notify('success', t.successMsg(pendingPayload.customerName));
+        // 👇 Instead of resetting immediately, we show the success screen
+        setCreatedOrder({ ...pendingPayload, id: 'PENDING' }); // We'll get the real ID from the parent if needed
         setPendingPayload(null);
-        setName('');
-        setPhone('');
-        setAutofilledName('');
-        setRows([newRow()]);
-        setPaymentStatus('unpaid');
-        setDepositAmount('');
+        notify('success', t.successMsg(pendingPayload.customerName));
       }
     } finally {
       setSaving(false);
     }
+  };
+
+  // 👇 New function to print the receipt directly from the success screen
+  const handlePrintCreated = () => {
+    if (!createdOrder) return;
+    const balance = createdOrder.balanceDue;
+    const itemsHtml = createdOrder.items
+      .map(i => `<tr><td>${i.qty}x ${i.name}</td><td style="text-align:right;">TZS ${(i.qty * i.price).toLocaleString()}</td></tr>`)
+      .join('');
+
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Receipt</title>
+          <style>
+            body { font-family: monospace; width: 300px; margin: 0 auto; padding: 20px; }
+            .header { text-align: center; margin-bottom: 20px; }
+            .header h1 { margin: 0; font-size: 20px; }
+            .header p { margin: 5px 0; font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 15px; }
+            th, td { padding: 5px 0; border-bottom: 1px dashed #ccc; text-align: left; }
+            .totals { font-size: 14px; font-weight: bold; text-align: right; margin-top: 10px; }
+            .footer { text-align: center; font-size: 10px; margin-top: 30px; border-top: 1px dashed #ccc; padding-top: 10px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>ZAMC DRY CLEANERS</h1>
+            <p>Dar es Salaam, Tanzania</p>
+            <p>Tel: +255 000 000 000</p>
+            <hr style="border: 1px dashed #000;" />
+          </div>
+          <div style="font-size: 12px; margin-bottom: 15px;">
+            <div><strong>Date:</strong> ${new Date().toLocaleString()}</div>
+            <div><strong>Customer:</strong> ${createdOrder.customerName}</div>
+            <div><strong>Phone:</strong> ${createdOrder.phone}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th style="text-align:right;">Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsHtml}
+            </tbody>
+          </table>
+          <div class="totals">
+            <div>Total: TZS ${Number(createdOrder.total).toLocaleString()}</div>
+            <div>Paid: TZS ${Number(createdOrder.amountPaid).toLocaleString()}</div>
+            <div>Balance: TZS ${Number(balance).toLocaleString()}</div>
+          </div>
+          <div class="footer">
+            <p>Thank you for choosing Zamc Cleaners!</p>
+            <p>Goods not collected within 30 days will be sold.</p>
+          </div>
+          <script>
+            window.onload = function() { window.print(); window.close(); }
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
+  const handleStartNew = () => {
+    setCreatedOrder(null);
+    setName('');
+    setPhone('');
+    setAutofilledName('');
+    setRows([newRow()]);
+    setPaymentStatus('unpaid');
+    setDepositAmount('');
+    setError('');
   };
 
   const paymentOptions = [
@@ -275,6 +356,37 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
 
   const inputStyle = { paddingTop: '0.5rem', paddingBottom: '0.5rem', fontSize: '0.92rem' };
 
+  // 👇 If an order was just created, show the success screen instead of the form
+  if (createdOrder) {
+    return (
+      <div className="custom-card h-100 p-4 d-flex flex-column align-items-center justify-content-center text-center">
+        <div className="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center mb-3" style={{ width: '80px', height: '80px' }}>
+          <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
+            <polyline points="22 4 12 14.01 9 11.01"></polyline>
+          </svg>
+        </div>
+        <h3 className="fw-bold mb-2">{t.successTitle}</h3>
+        <p className="text-muted mb-4">{t.successSub}</p>
+        
+        <div className="d-flex flex-column gap-2 w-100" style={{ maxWidth: '300px' }}>
+          <button 
+            className="btn btn-primary fw-bold py-2" 
+            onClick={handlePrintCreated}
+          >
+            {t.printNowBtn}
+          </button>
+          <button 
+            className="btn btn-outline-secondary fw-bold py-2" 
+            onClick={handleStartNew}
+          >
+            {t.newOrderBtn}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <>
       <div
@@ -292,7 +404,6 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         </div>
 
         <form onSubmit={submit}>
-          {/* CUSTOMER DETAILS - Changed to col-12 col-sm-6 so they stack on mobile but sit side-by-side on PC */}
           <div className="row g-2 g-md-3 mb-3">
             <div className="col-12 col-sm-6">
               <label className="form-label-custom mb-1">{t.phoneNumber}</label>
@@ -330,7 +441,6 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
             </div>
           </div>
 
-          {/* GARMENT ITEMS */}
           <div className="mb-3">
             <div className="d-flex justify-content-between align-items-center mb-2">
               <label className="form-label-custom mb-0">{t.garments}</label>
@@ -450,7 +560,6 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
             </button>
           </div>
 
-          {/* PAYMENT STATUS CARDS */}
           <div
             className="mb-3 p-2 p-md-3 rounded-3 border"
             style={{
@@ -535,7 +644,6 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
             <div className="alert alert-danger py-2 px-3 small border-0 mb-2">{error}</div>
           )}
 
-          {/* SUMMARY & SUBMIT BAR */}
           <div
             className="text-white px-3 py-2 rounded-3"
             style={{ backgroundColor: 'rgba(24, 28, 32, 0.92)', backdropFilter: 'blur(6px)' }}
@@ -577,7 +685,6 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         </form>
       </div>
 
-      {/* ORDER PREVIEW MODAL */}
       {pendingPayload && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
