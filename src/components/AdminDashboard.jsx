@@ -427,7 +427,6 @@ export default function AdminDashboard({
   const showActionColumn =
     isAdmin && (typeof onUpdateOrder === 'function' || typeof onDeleteOrder === 'function');
 
-  // 🖨️ PRINT SALES REPORT FUNCTION
   const handlePrintReport = () => {
     const rowsHtml = filteredOrders.map(o => `
       <tr>
@@ -502,85 +501,73 @@ export default function AdminDashboard({
 
   return (
     <div>
-      {/* Top KPI Cards */}
+      {/* Top KPI Cards - Redesigned to match StatsBar */}
       <div className="row g-4 mb-4">
-        <div className="col-6 col-md-3">
-          <div className="custom-card border-start border-4 border-primary h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
-              {t.todaySales}
-            </h6>
-            <h3 className="fw-bold mb-0">TZS {todaySales.toLocaleString()}</h3>
-          </div>
-        </div>
-
-        <div className="col-6 col-md-3">
-          <div className="custom-card border-start border-4 border-info h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
-              {t.thisMonth}
-            </h6>
-            <h3 className="fw-bold mb-0">TZS {monthSales.toLocaleString()}</h3>
-          </div>
-        </div>
-
-        <div className="col-6 col-md-3">
-          <div className="custom-card border-start border-4 border-success h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
-              {t.totalIncomeFilter}
-            </h6>
-            <h3 className="fw-bold mb-0 text-success">+ TZS {totalIncome.toLocaleString()}</h3>
-          </div>
-        </div>
-
-        <div className="col-6 col-md-3">
-          <div
-            className={`custom-card border-start border-4 h-100 ${
-              selectedMonthStats.profit >= 0 ? 'border-success' : 'border-danger'
-            }`}
-          >
-            <div className="d-flex justify-content-between align-items-center gap-1 mb-2">
-              <h6 className="text-muted fw-bold text-uppercase mb-0" style={{ fontSize: '0.72rem', wordBreak: 'break-word' }}>
-                {t.monthlyNetProfit}
-              </h6>
-              <span
-                className={`badge ${
-                  selectedMonthStats.profit >= 0
-                    ? 'bg-success bg-opacity-10 text-success'
-                    : 'bg-danger bg-opacity-10 text-danger'
-                }`}
-              >
-                {selectedMonthStats.profit >= 0 ? t.profitLabel : t.lossLabel}
-              </span>
+        <div className="col-12 col-sm-6 col-md-3">
+          <div className="custom-card h-100 d-flex align-items-center justify-content-between p-3">
+            <div>
+              <p className="text-muted fw-semibold mb-1" style={{ fontSize: '0.85rem' }}>{t.todaySales}</p>
+              <h2 className="mb-0 fw-bold">TZS {todaySales.toLocaleString()}</h2>
             </div>
+            <div className="bg-primary bg-opacity-10 text-primary rounded-circle d-flex align-items-center justify-content-center" style={{ width: '48px', height: '48px' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect>
+                <line x1="16" y1="2" x2="16" y2="6"></line>
+                <line x1="8" y1="2" x2="8" y2="6"></line>
+                <line x1="3" y1="10" x2="21" y2="10"></line>
+              </svg>
+            </div>
+          </div>
+        </div>
 
-            <select
-              aria-label={t.selectMonthLabel}
-              className="form-control-custom w-100 py-1 mb-2 fw-semibold"
-              style={{ fontSize: '0.8rem' }}
-              value={selectedMonth}
-              disabled={monthlyRows.length === 0}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-            >
-              {monthlyRows.length === 0 ? (
-                <option value="">{t.noMonthlyData}</option>
-              ) : (
-                monthlyRows.map((m) => (
-                  <option key={m.key} value={m.key}>
-                    {m.label}
-                  </option>
-                ))
-              )}
-            </select>
+        <div className="col-12 col-sm-6 col-md-3">
+          <div className="custom-card h-100 d-flex align-items-center justify-content-between p-3">
+            <div>
+              <p className="text-muted fw-semibold mb-1" style={{ fontSize: '0.85rem' }}>{t.thisMonth}</p>
+              <h2 className="mb-0 fw-bold">TZS {monthSales.toLocaleString()}</h2>
+            </div>
+            <div className="bg-info bg-opacity-10 text-info rounded-circle d-flex align-items-center justify-content-center" style={{ width: '48px', height: '48px' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+              </svg>
+            </div>
+          </div>
+        </div>
 
-            <h3
-              className={`fw-bold mb-1 ${
-                selectedMonthStats.profit >= 0 ? 'text-success' : 'text-danger'
-              }`}
-            >
-              TZS {selectedMonthStats.profit.toLocaleString()}
-            </h3>
-            <div className="text-muted" style={{ fontSize: '0.74rem' }}>
-              {t.monthlySalesLabel}: TZS {selectedMonthStats.sales.toLocaleString()} •{' '}
-              {t.monthlyExpensesLabel}: TZS {selectedMonthStats.expenses.toLocaleString()}
+        <div className="col-12 col-sm-6 col-md-3">
+          <div className="custom-card h-100 d-flex align-items-center justify-content-between p-3">
+            <div>
+              <p className="text-muted fw-semibold mb-1" style={{ fontSize: '0.85rem' }}>{t.totalIncomeFilter}</p>
+              <h2 className="mb-0 fw-bold text-success">+ TZS {totalIncome.toLocaleString()}</h2>
+            </div>
+            <div className="bg-success bg-opacity-10 text-success rounded-circle d-flex align-items-center justify-content-center" style={{ width: '48px', height: '48px' }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <polyline points="23 6 13.5 15.5 8.5 10.5 1 18"></polyline>
+                <polyline points="17 6 23 6 23 12"></polyline>
+              </svg>
+            </div>
+          </div>
+        </div>
+
+        <div className="col-12 col-sm-6 col-md-3">
+          <div className="custom-card h-100 d-flex align-items-center justify-content-between p-3">
+            <div className="flex-grow-1">
+              <div className="d-flex justify-content-between align-items-center mb-1">
+                <p className="text-muted fw-semibold mb-0" style={{ fontSize: '0.85rem' }}>{t.monthlyNetProfit}</p>
+              </div>
+              <h2 className={`mb-0 fw-bold ${selectedMonthStats.profit >= 0 ? 'text-success' : 'text-danger'}`}>
+                TZS {selectedMonthStats.profit.toLocaleString()}
+              </h2>
+              <div className="text-muted mt-1" style={{ fontSize: '0.7rem' }}>
+                {t.monthlySalesLabel}: TZS {selectedMonthStats.sales.toLocaleString()} • {t.monthlyExpensesLabel}: TZS {selectedMonthStats.expenses.toLocaleString()}
+              </div>
+            </div>
+            <div className="bg-warning bg-opacity-10 text-warning rounded-circle d-flex align-items-center justify-content-center ms-2" style={{ width: '48px', height: '48px', flexShrink: 0 }}>
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="12" y1="8" x2="12" y2="16"></line>
+                <line x1="8" y1="12" x2="16" y2="12"></line>
+              </svg>
             </div>
           </div>
         </div>
