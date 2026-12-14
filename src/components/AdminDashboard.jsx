@@ -9,7 +9,7 @@ export default function AdminDashboard({
   onDeleteOrder,
 }) {
   const [filterStaff, setFilterStaff] = useState('All');
-  const [filterDate, setFilterDate] = useState('This Month'); // 'Today', 'This Month', 'All Time'
+  const [filterDate, setFilterDate] = useState('This Month');
 
   const [activeSection, setActiveSection] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
@@ -89,6 +89,7 @@ export default function AdminDashboard({
       cancel: 'Ghairi',
       saveChanges: 'Hifadhi Mabadiliko',
       saving: 'Inahifadhi…',
+      printReport: 'Chapisha Ripoti',
     },
     en: {
       todaySales: "Today's Sales",
@@ -146,6 +147,7 @@ export default function AdminDashboard({
       cancel: 'Cancel',
       saveChanges: 'Save Changes',
       saving: 'Saving…',
+      printReport: 'Print Report',
     },
   };
 
@@ -425,9 +427,82 @@ export default function AdminDashboard({
   const showActionColumn =
     isAdmin && (typeof onUpdateOrder === 'function' || typeof onDeleteOrder === 'function');
 
+  // 🖨️ PRINT SALES REPORT FUNCTION
+  const handlePrintReport = () => {
+    const rowsHtml = filteredOrders.map(o => `
+      <tr>
+        <td>${o.id}</td>
+        <td>${new Date(o.createdAt).toLocaleDateString()}</td>
+        <td>${o.customerName}</td>
+        <td>${o.staffName || t.unknown}</td>
+        <td style="text-align:right;">TZS ${(Number(o.total) || 0).toLocaleString()}</td>
+      </tr>
+    `).join('');
+
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Sales Report - ZAMC Dry Cleaners</title>
+          <style>
+            body { font-family: Arial, sans-serif; padding: 20px; }
+            h1, h2 { text-align: center; }
+            table { width: 100%; border-collapse: collapse; margin-top: 20px; }
+            th, td { border: 1px solid #ddd; padding: 8px; text-align: left; }
+            th { background-color: #f2f2f2; }
+            .summary { margin-top: 30px; font-size: 14px; }
+            .summary div { margin-bottom: 5px; }
+            @media print {
+              .no-print { display: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <h1>ZAMC Dry Cleaners</h1>
+          <h2>Sales Report</h2>
+          <p style="text-align:center;">
+            Filter: <strong>${filterStaff === 'All' ? t.allStaff : filterStaff}</strong> | 
+            Date: <strong>${filterDate === 'Today' ? t.today : filterDate === 'This Month' ? t.thisMonthFilter : t.allTime}</strong>
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th>${t.colOrderId}</th>
+                <th>${t.colDate}</th>
+                <th>${t.colCustomer}</th>
+                <th>${t.colProcessedBy}</th>
+                <th style="text-align:right;">${t.colAmount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${rowsHtml}
+            </tbody>
+          </table>
+          
+          <div class="summary">
+            <h3>Summary</h3>
+            <div><strong>${t.filteredSummaryOrders}:</strong> ${filteredOrders.length}</div>
+            <div><strong>${t.filteredSummarySales}:</strong> TZS ${totalIncome.toLocaleString()}</div>
+            <div><strong>${t.filteredSummaryPaid}:</strong> TZS ${collectedCash.toLocaleString()}</div>
+            <div><strong>${t.filteredSummaryBalance}:</strong> TZS ${pendingBalance.toLocaleString()}</div>
+          </div>
+          
+          <p style="text-align: center; margin-top: 40px; font-size: 12px; color: #555;">
+            Generated on ${new Date().toLocaleString()}
+          </p>
+
+          <script>
+            window.onload = function() { window.print(); window.close(); }
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
   return (
     <div>
-      {/* Top KPI Cards - Changed to col-6 col-md-3 for mobile */}
+      {/* Top KPI Cards */}
       <div className="row g-4 mb-4">
         <div className="col-6 col-md-3">
           <div className="custom-card border-start border-4 border-primary h-100">
@@ -677,7 +752,7 @@ export default function AdminDashboard({
             {t.salesReport} <span className="ms-1 text-muted">{isReportOpen ? '▾' : '▸'}</span>
           </h5>
 
-          <div className="d-flex flex-wrap gap-2 gap-sm-3">
+          <div className="d-flex flex-wrap gap-2 gap-sm-3 align-items-center">
             <select
               className="form-control-custom w-auto"
               value={filterStaff}
@@ -698,6 +773,14 @@ export default function AdminDashboard({
               <option value="This Month">{t.thisMonthFilter}</option>
               <option value="All Time">{t.allTime}</option>
             </select>
+            {isReportOpen && (
+              <button 
+                className="btn btn-sm btn-outline-dark fw-bold" 
+                onClick={handlePrintReport}
+              >
+                🖨️ {t.printReport}
+              </button>
+            )}
           </div>
         </div>
 
