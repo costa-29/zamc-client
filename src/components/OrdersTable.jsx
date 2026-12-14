@@ -36,6 +36,7 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
       deleteConfirm: 'Futa oda hii?',
       showRecent: 'Onyesha 5 za Hivi Karibuni Tu',
       viewAll: 'Onyesha Oda Zote',
+      printReceipt: 'Chapisha Risiti',
 
       // Status Badges
       stPending: 'Inasubiri',
@@ -83,6 +84,7 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
       deleteConfirm: 'Delete order?',
       showRecent: 'Show Only Recent 5',
       viewAll: 'View All Orders',
+      printReceipt: 'Print Receipt',
 
       // Status Badges
       stPending: 'pending',
@@ -207,6 +209,71 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
     );
   };
 
+  // 🖨️ PRINT RECEIPT FUNCTION
+  const handlePrint = (order) => {
+    const balance = getOrderBalance(order);
+    const itemsHtml = order.items && Array.isArray(order.items) 
+      ? order.items.map(i => `<tr><td>${i.qty}x ${i.name}</td><td style="text-align:right;">TZS ${(i.qty * i.price).toLocaleString()}</td></tr>`).join('')
+      : '<tr><td colspan="2">No items listed</td></tr>';
+
+    const printWindow = window.open('', '_blank');
+    printWindow.document.write(`
+      <html>
+        <head>
+          <title>Receipt - ${order.id}</title>
+          <style>
+            body { font-family: monospace; width: 300px; margin: 0 auto; padding: 20px; }
+            .header { text-align: center; margin-bottom: 20px; }
+            .header h1 { margin: 0; font-size: 20px; }
+            .header p { margin: 5px 0; font-size: 12px; }
+            table { width: 100%; border-collapse: collapse; font-size: 12px; margin-bottom: 15px; }
+            th, td { padding: 5px 0; border-bottom: 1px dashed #ccc; text-align: left; }
+            .totals { font-size: 14px; font-weight: bold; text-align: right; margin-top: 10px; }
+            .footer { text-align: center; font-size: 10px; margin-top: 30px; border-top: 1px dashed #ccc; padding-top: 10px; }
+          </style>
+        </head>
+        <body>
+          <div class="header">
+            <h1>ZAMC DRY CLEANERS</h1>
+            <p>Dar es Salaam, Tanzania</p>
+            <p>Tel: +255 000 000 000</p>
+            <hr style="border: 1px dashed #000;" />
+          </div>
+          <div style="font-size: 12px; margin-bottom: 15px;">
+            <div><strong>Order ID:</strong> ${order.id}</div>
+            <div><strong>Date:</strong> ${new Date(order.createdAt).toLocaleString()}</div>
+            <div><strong>Customer:</strong> ${order.customerName}</div>
+            <div><strong>Phone:</strong> ${order.phone}</div>
+          </div>
+          <table>
+            <thead>
+              <tr>
+                <th>Item</th>
+                <th style="text-align:right;">Price</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${itemsHtml}
+            </tbody>
+          </table>
+          <div class="totals">
+            <div>Total: TZS ${Number(order.total).toLocaleString()}</div>
+            <div>Paid: TZS ${(Number(order.total) - balance).toLocaleString()}</div>
+            <div>Balance: TZS ${balance.toLocaleString()}</div>
+          </div>
+          <div class="footer">
+            <p>Thank you for choosing Zamc Cleaners!</p>
+            <p>Goods not collected within 30 days will be sold.</p>
+          </div>
+          <script>
+            window.onload = function() { window.print(); window.close(); }
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
+  };
+
   return (
     <div className="custom-card d-flex flex-column">
       <div
@@ -327,7 +394,13 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                           <button
                             className="btn btn-sm btn-outline-secondary fw-semibold"
                             style={{ borderRadius: '0.375rem' }}
-                            onClick={() => onUpdate(o.id, { status: 'collected' })}
+                            onClick={() =>
+                              onUpdate(o.id, {
+                                status: 'collected',
+                                paymentStatus: 'paid',
+                                amountPaid: o.total, // Clears the balance
+                              })
+                            }
                           >
                             {t.collectedBtn}
                           </button>
@@ -338,6 +411,15 @@ export default function OrdersTable({ orders, onUpdate, onDelete, notify, lang }
                       {o.status === 'collected' && (
                         <span className="text-muted small fw-semibold pe-3 d-none d-md-inline">{t.completed}</span>
                       )}
+
+                      {/* 🖨️ PRINT BUTTON */}
+                      <button
+                        className="btn btn-sm btn-outline-dark ms-2"
+                        title={t.printReceipt}
+                        onClick={() => handlePrint(o)}
+                      >
+                        🖨️
+                      </button>
 
                       <button
                         className="btn btn-link text-danger p-0 ms-2"

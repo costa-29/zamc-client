@@ -427,43 +427,43 @@ export default function AdminDashboard({
 
   return (
     <div>
-      {/* Top KPI Cards */}
+      {/* Top KPI Cards - Changed to col-6 col-md-3 for mobile */}
       <div className="row g-4 mb-4">
-        <div className="col-3">
+        <div className="col-6 col-md-3">
           <div className="custom-card border-start border-4 border-primary h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
+            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
               {t.todaySales}
             </h6>
             <h3 className="fw-bold mb-0">TZS {todaySales.toLocaleString()}</h3>
           </div>
         </div>
 
-        <div className="col-3">
+        <div className="col-6 col-md-3">
           <div className="custom-card border-start border-4 border-info h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
+            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
               {t.thisMonth}
             </h6>
             <h3 className="fw-bold mb-0">TZS {monthSales.toLocaleString()}</h3>
           </div>
         </div>
 
-        <div className="col-3">
+        <div className="col-6 col-md-3">
           <div className="custom-card border-start border-4 border-success h-100">
-            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem' }}>
+            <h6 className="text-muted fw-bold text-uppercase mb-2" style={{ fontSize: '0.75rem', wordBreak: 'break-word' }}>
               {t.totalIncomeFilter}
             </h6>
             <h3 className="fw-bold mb-0 text-success">+ TZS {totalIncome.toLocaleString()}</h3>
           </div>
         </div>
 
-        <div className="col-3">
+        <div className="col-6 col-md-3">
           <div
             className={`custom-card border-start border-4 h-100 ${
               selectedMonthStats.profit >= 0 ? 'border-success' : 'border-danger'
             }`}
           >
             <div className="d-flex justify-content-between align-items-center gap-1 mb-2">
-              <h6 className="text-muted fw-bold text-uppercase mb-0" style={{ fontSize: '0.72rem' }}>
+              <h6 className="text-muted fw-bold text-uppercase mb-0" style={{ fontSize: '0.72rem', wordBreak: 'break-word' }}>
                 {t.monthlyNetProfit}
               </h6>
               <span
