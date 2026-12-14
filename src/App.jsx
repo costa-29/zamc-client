@@ -632,7 +632,7 @@ export default function App() {
             />
           )}
 
-          {/* 👇 FIXED: StatsBar ONLY shows on POS page, not customers */}
+          {/* 👇 FIXED: StatsBar ONLY shows on POS page */}
           {activeTab === 'pos' &&
             (isAdmin ? (
               <StatsBar orders={orders} lang={lang} />
