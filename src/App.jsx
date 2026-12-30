@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import StatsBar from './components/StatsBar';
 import NewOrderForm from './components/NewOrderForm';
@@ -6,6 +6,7 @@ import OrdersTable from './components/OrdersTable';
 import AdminDashboard from './components/AdminDashboard';
 import ManageUsers from './components/ManageUsers';
 import StaffDashboard from './components/StaffDashboard';
+import CustomerPortal from './components/CustomerPortal';
 import { translations } from './translations';
 import * as api from './services/api';
 
@@ -15,6 +16,7 @@ const {
   patchOrder,
   deleteOrder,
   login,
+  register,
   setAuthToken,
   fetchExpenses,
   addExpense,
@@ -25,8 +27,8 @@ const {
   updateUserStatus,
   patchExpense,
   deleteExpense,
-  updateCustomer, // 👈 New
-  deleteCustomer, // 👈 New
+  updateCustomer,
+  deleteCustomer,
 } = api;
 
 const deduplicateById = (list = []) => {
@@ -58,6 +60,16 @@ export default function App() {
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
 
+  const [authMode, setAuthMode] = useState('login');
+  const [regName, setRegName] = useState('');
+  const [regPhone, setRegPhone] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regConfirm, setRegConfirm] = useState('');
+  const [showRegPassword, setShowRegPassword] = useState(false);
+  const [registering, setRegistering] = useState(false);
+  const [registerError, setRegisterError] = useState('');
+  const [registerSuccess, setRegisterSuccess] = useState('');
+
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [activeTab, setActiveTab] = useState(() => {
@@ -67,9 +79,7 @@ export default function App() {
         const parsed = JSON.parse(savedUser);
         return parsed.role === 'admin' ? 'admin-home' : 'pos';
       }
-    } catch (e) {
-      // ignore storage parse error
-    }
+    } catch (e) {}
     return 'pos';
   });
 
@@ -91,15 +101,17 @@ export default function App() {
   const [editTitle, setEditTitle] = useState('');
   const [editAmount, setEditAmount] = useState('');
 
-  // 👇 New state for editing customers
   const [editingCustomer, setEditingCustomer] = useState(null);
   const [editCustomerName, setEditCustomerName] = useState('');
   const [editCustomerPhone, setEditCustomerPhone] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
 
+  // Track pending order count for new-order notifications
+  const prevPendingCountRef = useRef(null);
+
   const notify = (type, text) => {
     setToast({ type, text });
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), 5000);
   };
 
   useEffect(() => {
@@ -108,9 +120,7 @@ export default function App() {
       if (savedToken && typeof setAuthToken === 'function') {
         setAuthToken(savedToken);
       }
-    } catch (_e) {
-      // ignore storage error
-    }
+    } catch (_e) {}
   }, []);
 
   const refreshExpensesList = async (showFeedback = false) => {
@@ -156,7 +166,44 @@ export default function App() {
       }
     }
     loadData();
+
+    // Auto-poll for new orders every 15 seconds (staff & admin only)
+    if (user.role !== 'customer') {
+      const interval = setInterval(async () => {
+        try {
+          const ordersData = await fetchOrders();
+          if (Array.isArray(ordersData)) setOrders(ordersData);
+        } catch (_e) {
+          // silent failure on poll
+        }
+      }, 15000);
+      return () => clearInterval(interval);
+    }
   }, [user]);
+
+  // Notify when pending orders increase
+  useEffect(() => {
+    if (!user || user.role === 'customer') return;
+
+    const pendingCount = orders.filter((o) => o.status === 'pending').length;
+
+    if (prevPendingCountRef.current === null) {
+      prevPendingCountRef.current = pendingCount;
+      return;
+    }
+
+    if (pendingCount > prevPendingCountRef.current) {
+      const diff = pendingCount - prevPendingCountRef.current;
+      notify(
+        'success',
+        lang === 'sw'
+          ? `🔔 Oda mpya ${diff} imeingia! Angalia "Inasubiri".`
+          : `🔔 ${diff} new order${diff > 1 ? 's' : ''} received! Check "Pending".`
+      );
+    }
+
+    prevPendingCountRef.current = pendingCount;
+  }, [orders, user, lang]);
 
   const handleLogin = async (e) => {
     e.preventDefault();
@@ -182,6 +229,49 @@ export default function App() {
     }
   };
 
+  const handleRegister = async (e) => {
+    e.preventDefault();
+    if (registering) return;
+    setRegisterError('');
+    setRegisterSuccess('');
+
+    if (!regName.trim())
+      return setRegisterError(lang === 'sw' ? 'Jina kamili linahitajika.' : 'Full name is required.');
+    if (!regPhone.trim())
+      return setRegisterError(lang === 'sw' ? 'Namba ya simu inahitajika.' : 'Phone number is required.');
+    if (regPassword.length < 4)
+      return setRegisterError(
+        lang === 'sw'
+          ? 'Neno la siri liwe na angalau herufi 4.'
+          : 'Password must be at least 4 characters.'
+      );
+    if (regPassword !== regConfirm)
+      return setRegisterError(lang === 'sw' ? 'Maneno ya siri hayalingani.' : 'Passwords do not match.');
+
+    setRegistering(true);
+    try {
+      await register(regName.trim(), regPhone.trim(), regPassword);
+      setRegisterSuccess(
+        lang === 'sw' ? 'Akaunti imeundwa! Sasa unaweza kuingia.' : 'Account created! You can now login.'
+      );
+      setLoginPhone(regPhone.trim());
+      setRegName('');
+      setRegPhone('');
+      setRegPassword('');
+      setRegConfirm('');
+      setTimeout(() => {
+        setAuthMode('login');
+        setRegisterSuccess('');
+      }, 1500);
+    } catch (err) {
+      setRegisterError(
+        err.message || (lang === 'sw' ? 'Usajili umeshindikana.' : 'Registration failed.')
+      );
+    } finally {
+      setRegistering(false);
+    }
+  };
+
   const handleLogout = (e) => {
     e.preventDefault();
     setMobileMenuOpen(false);
@@ -194,7 +284,9 @@ export default function App() {
 
   const handleAddOrder = async (data) => {
     try {
-      const created = await createOrder({ ...data, staffName: user.name });
+      const payload = { ...data };
+      if (!payload.staffName) payload.staffName = user.name;
+      const created = await createOrder(payload);
       setOrders((prev) => [created, ...prev]);
       return true;
     } catch (e) {
@@ -207,10 +299,7 @@ export default function App() {
     try {
       const updated = await patchOrder(id, patch);
       setOrders((prev) => prev.map((o) => (o.id === id ? updated : o)));
-      notify(
-        'success',
-        lang === 'sw' ? `Oda #${id} imesasishwa.` : `Order #${id} updated.`
-      );
+      notify('success', lang === 'sw' ? `Oda #${id} imesasishwa.` : `Order #${id} updated.`);
     } catch (e) {
       notify('danger', `Update failed: ${e.message}`);
       throw e;
@@ -221,10 +310,7 @@ export default function App() {
     try {
       await deleteOrder(id);
       setOrders((prev) => prev.filter((o) => o.id !== id));
-      notify(
-        'success',
-        lang === 'sw' ? `Oda #${id} imefutwa.` : `Order #${id} deleted.`
-      );
+      notify('success', lang === 'sw' ? `Oda #${id} imefutwa.` : `Order #${id} deleted.`);
     } catch (e) {
       notify('danger', `Delete failed: ${e.message}`);
     }
@@ -244,10 +330,7 @@ export default function App() {
       const newExpense = await addExpense({ title, amount, recorded_by: user.name });
       setExpenses((prev) => deduplicateById([newExpense, ...prev]));
       formEl.reset();
-      notify(
-        'success',
-        lang === 'sw' ? 'Matumizi yamehifadhiwa.' : 'Expense recorded successfully'
-      );
+      notify('success', lang === 'sw' ? 'Matumizi yamehifadhiwa.' : 'Expense recorded successfully');
     } catch (err) {
       notify('danger', `Failed to add expense: ${err.message}`);
     } finally {
@@ -305,10 +388,7 @@ export default function App() {
       );
 
       cancelEditExpense();
-      notify(
-        'success',
-        lang === 'sw' ? 'Matumizi yamesahihishwa.' : 'Expense updated successfully.'
-      );
+      notify('success', lang === 'sw' ? 'Matumizi yamesahihishwa.' : 'Expense updated successfully.');
     } catch (err) {
       notify('danger', `Update failed: ${err.message}`);
     } finally {
@@ -330,10 +410,7 @@ export default function App() {
       }
       setExpenses((prev) => prev.filter((item) => item.id !== ex.id));
       if (editingExpenseId === ex.id) cancelEditExpense();
-      notify(
-        'success',
-        lang === 'sw' ? 'Matumizi yamefutwa.' : 'Expense deleted.'
-      );
+      notify('success', lang === 'sw' ? 'Matumizi yamefutwa.' : 'Expense deleted.');
     } catch (err) {
       notify('danger', `Delete failed: ${err.message}`);
     }
@@ -381,7 +458,6 @@ export default function App() {
     }
   };
 
-  // 👇 New handler for editing customers
   const handleEditCustomerClick = (customer) => {
     setEditingCustomer(customer);
     setEditCustomerName(customer.name);
@@ -398,10 +474,10 @@ export default function App() {
         name: editCustomerName,
         phone: editCustomerPhone,
       });
-      
+
       const ordersData = await fetchOrders();
       setOrders(Array.isArray(ordersData) ? ordersData : []);
-      
+
       notify('success', lang === 'sw' ? 'Mteja amesahihishwa.' : 'Customer updated successfully.');
       setEditingCustomer(null);
     } catch (err) {
@@ -411,20 +487,20 @@ export default function App() {
     }
   };
 
-  // 👇 New handler for deleting customers
   const handleDeleteCustomer = async (customer) => {
-    const confirmText = lang === 'sw'
-      ? `Una uhakika unataka kufuta mteja "${customer.name}"?`
-      : `Are you sure you want to delete customer "${customer.name}"?`;
-    
+    const confirmText =
+      lang === 'sw'
+        ? `Una uhakika unataka kufuta mteja "${customer.name}"?`
+        : `Are you sure you want to delete customer "${customer.name}"?`;
+
     if (!window.confirm(confirmText)) return;
 
     try {
       await deleteCustomer(customer.id);
-      
+
       const ordersData = await fetchOrders();
       setOrders(Array.isArray(ordersData) ? ordersData : []);
-      
+
       notify('success', lang === 'sw' ? 'Mteja amefutwa.' : 'Customer deleted.');
     } catch (err) {
       notify('danger', `Delete failed: ${err.message}`);
@@ -447,58 +523,191 @@ export default function App() {
           </div>
 
           <div className="text-center mb-4">
-            <h2 className="fw-bold mb-1">{t.loginTitle}</h2>
-            <p className="text-muted small mb-0">{t.loginSubtitle}</p>
+            <h2 className="fw-bold mb-1">
+              {authMode === 'login'
+                ? t.loginTitle
+                : lang === 'sw'
+                ? 'Jisajili kama Mteja'
+                : 'Customer Registration'}
+            </h2>
+            <p className="text-muted small mb-0">
+              {authMode === 'login'
+                ? t.loginSubtitle
+                : lang === 'sw'
+                ? 'Tumia namba ya simu kama jina la mtumiaji'
+                : 'Use your phone number as username'}
+            </p>
+          </div>
+
+          <div className="d-flex mb-3 border rounded overflow-hidden">
+            <button
+              type="button"
+              className={`flex-fill py-2 fw-semibold border-0 ${
+                authMode === 'login' ? 'bg-primary text-white' : 'bg-light text-dark'
+              }`}
+              onClick={() => {
+                setAuthMode('login');
+                setLoginError('');
+                setRegisterError('');
+                setRegisterSuccess('');
+              }}
+            >
+              {lang === 'sw' ? 'Ingia' : 'Login'}
+            </button>
+            <button
+              type="button"
+              className={`flex-fill py-2 fw-semibold border-0 ${
+                authMode === 'register' ? 'bg-primary text-white' : 'bg-light text-dark'
+              }`}
+              onClick={() => {
+                setAuthMode('register');
+                setLoginError('');
+                setRegisterError('');
+                setRegisterSuccess('');
+              }}
+            >
+              {lang === 'sw' ? 'Jisajili' : 'Register'}
+            </button>
           </div>
 
           {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
+          {registerError && <div className="alert alert-danger py-2 small">{registerError}</div>}
+          {registerSuccess && <div className="alert alert-success py-2 small">{registerSuccess}</div>}
 
-          <form onSubmit={handleLogin}>
-            <div className="form-group">
-              <label className="form-label-custom">{t.phoneLabel}</label>
-              <input
-                type="text"
-                className="form-control-custom"
-                value={loginPhone}
-                onChange={(e) => setLoginPhone(e.target.value)}
-                placeholder="0000000000"
-                autoComplete="tel"
-                required
-              />
-            </div>
-
-            <div className="form-group">
-              <label className="form-label-custom">{t.passwordLabel}</label>
-              <div className="position-relative">
+          {authMode === 'login' ? (
+            <form onSubmit={handleLogin}>
+              <div className="form-group">
+                <label className="form-label-custom">{t.phoneLabel}</label>
                 <input
-                  type={showPassword ? 'text' : 'password'}
-                  className="form-control-custom pe-5"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="current-password"
+                  type="text"
+                  className="form-control-custom"
+                  value={loginPhone}
+                  onChange={(e) => setLoginPhone(e.target.value)}
+                  placeholder="0000000000"
+                  autoComplete="tel"
                   required
                 />
-                <button
-                  type="button"
-                  className="btn btn-link text-muted text-decoration-none position-absolute top-50 end-0 translate-middle-y px-2"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                >
-                  {showPassword ? 'Hide' : 'Show'}
-                </button>
               </div>
-            </div>
 
-            <button type="submit" className="btn-primary-custom mt-3" disabled={loggingIn}>
-              {loggingIn ? (lang === 'sw' ? 'Inaingia…' : 'Signing in…') : t.loginBtn}
-            </button>
-          </form>
+              <div className="form-group">
+                <label className="form-label-custom">{t.passwordLabel}</label>
+                <div className="position-relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    className="form-control-custom pe-5"
+                    value={loginPassword}
+                    onChange={(e) => setLoginPassword(e.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="current-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-link text-muted text-decoration-none position-absolute top-50 end-0 translate-middle-y px-2"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+
+              <button type="submit" className="btn-primary-custom mt-3" disabled={loggingIn}>
+                {loggingIn ? (lang === 'sw' ? 'Inaingia…' : 'Signing in…') : t.loginBtn}
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleRegister}>
+              <div className="form-group">
+                <label className="form-label-custom">
+                  {lang === 'sw' ? 'Jina Kamili' : 'Full Name'}
+                </label>
+                <input
+                  type="text"
+                  className="form-control-custom"
+                  value={regName}
+                  onChange={(e) => setRegName(e.target.value)}
+                  placeholder={lang === 'sw' ? 'Mfano: Juma Mwinyi' : 'e.g. Juma Mwinyi'}
+                  required
+                />
+              </div>
+
+              <div className="form-group">
+                <label className="form-label-custom">
+                  {lang === 'sw' ? 'Namba ya Simu (Username)' : 'Phone Number (Username)'}
+                </label>
+                <input
+                  type="tel"
+                  className="form-control-custom"
+                  value={regPhone}
+                  onChange={(e) => setRegPhone(e.target.value)}
+                  placeholder="+255 712 345 678"
+                  autoComplete="tel"
+                  required
+                />
+                <div className="form-text text-muted" style={{ fontSize: '0.78rem' }}>
+                  {lang === 'sw'
+                    ? 'Tumia namba ya simu inayoanza na +255 (mfano: +255 712 345 678)'
+                    : 'Use a phone number starting with +255 (e.g. +255 712 345 678)'}
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label-custom">{t.passwordLabel}</label>
+                <div className="position-relative">
+                  <input
+                    type={showRegPassword ? 'text' : 'password'}
+                    className="form-control-custom pe-5"
+                    value={regPassword}
+                    onChange={(e) => setRegPassword(e.target.value)}
+                    placeholder="••••••••"
+                    autoComplete="new-password"
+                    required
+                  />
+                  <button
+                    type="button"
+                    className="btn btn-link text-muted text-decoration-none position-absolute top-50 end-0 translate-middle-y px-2"
+                    onClick={() => setShowRegPassword((prev) => !prev)}
+                  >
+                    {showRegPassword ? 'Hide' : 'Show'}
+                  </button>
+                </div>
+              </div>
+
+              <div className="form-group">
+                <label className="form-label-custom">
+                  {lang === 'sw' ? 'Thibitisha Neno la Siri' : 'Confirm Password'}
+                </label>
+                <input
+                  type={showRegPassword ? 'text' : 'password'}
+                  className="form-control-custom"
+                  value={regConfirm}
+                  onChange={(e) => setRegConfirm(e.target.value)}
+                  placeholder="••••••••"
+                  autoComplete="new-password"
+                  required
+                />
+              </div>
+
+              <button type="submit" className="btn-primary-custom mt-3" disabled={registering}>
+                {registering
+                  ? lang === 'sw'
+                    ? 'Inasajili…'
+                    : 'Registering…'
+                  : lang === 'sw'
+                  ? 'Jisajili'
+                  : 'Register'}
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );
   }
 
   const isAdmin = user.role === 'admin';
+  const isCustomer = user.role === 'customer';
+  const pendingCount = orders.filter((o) => o.status === 'pending').length;
+
   const normalizedUserName = String(user.name || '').trim().toLowerCase();
   const visibleExpenses = isAdmin
     ? expenses
@@ -516,7 +725,7 @@ export default function App() {
     const latestOrder = customerOrders[0];
     const totalSpent = customerOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
     return {
-      id: latestOrder.customerId, // 👈 We need the ID for editing/deleting
+      id: latestOrder.customerId,
       phone,
       name: latestOrder.customerName,
       orderCount: customerOrders.length,
@@ -527,24 +736,14 @@ export default function App() {
   const filteredCustomers = uniqueCustomers.filter((c) => {
     const q = customerSearch.trim().toLowerCase();
     if (!q) return true;
-    return (
-      c.name.toLowerCase().includes(q) ||
-      c.phone.toLowerCase().includes(q)
-    );
+    return c.name.toLowerCase().includes(q) || c.phone.toLowerCase().includes(q);
   });
 
   return (
     <div className="app-layout">
       <div className={`sidebar ${mobileMenuOpen ? 'mobile-open' : ''}`}>
         <div className="sidebar-brand">
-          <svg
-            width="24"
-            height="24"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-          >
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275 1.275L21 12l-5.813-1.912a2 2 0 0 1 1.275-1.275L12 3Z" />
           </svg>
           Zamc Cleaners
@@ -572,31 +771,46 @@ export default function App() {
               selectTab('pos');
             }}
           >
-            {isAdmin ? t.pos : t.staffDashboard}
+            {isAdmin
+              ? t.pos
+              : isCustomer
+              ? lang === 'sw'
+                ? 'Oda Zangu'
+                : 'My Orders'
+              : t.staffDashboard}
+            {!isCustomer && pendingCount > 0 && (
+              <span className="badge bg-danger ms-2" style={{ fontSize: '0.65rem' }}>
+                {pendingCount}
+              </span>
+            )}
           </a>
 
-          <a
-            href="#"
-            className={`nav-item-custom ${activeTab === 'customers' ? 'active' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              selectTab('customers');
-            }}
-          >
-            {t.customers}
-          </a>
+          {!isCustomer && (
+            <a
+              href="#"
+              className={`nav-item-custom ${activeTab === 'customers' ? 'active' : ''}`}
+              onClick={(e) => {
+                e.preventDefault();
+                selectTab('customers');
+              }}
+            >
+              {t.customers}
+            </a>
+          )}
 
-          <a
-            href="#"
-            className={`nav-item-custom ${activeTab === 'expenses' ? 'active' : ''}`}
-            onClick={(e) => {
-              e.preventDefault();
-              selectTab('expenses');
-              refreshExpensesList(false);
-            }}
-          >
-            {t.expenses}
-          </a>
+          {!isCustomer && (
+            <a
+              href="#"
+              className={`nav-item-custom ${activeTab === 'expenses' ? 'active' : ''}`}
+              onClick={(e) => {
+                e.preventDefault();
+                selectTab('expenses');
+                refreshExpensesList(false);
+              }}
+            >
+              {t.expenses}
+            </a>
+          )}
 
           {isAdmin && (
             <a
@@ -611,12 +825,7 @@ export default function App() {
             </a>
           )}
 
-          <a
-            href="#"
-            className="nav-item-custom"
-            onClick={handleLogout}
-            style={{ marginTop: 'auto' }}
-          >
+          <a href="#" className="nav-item-custom" onClick={handleLogout} style={{ marginTop: 'auto' }}>
             {t.logout}
           </a>
         </div>
@@ -640,7 +849,11 @@ export default function App() {
             </button>
             <h1 className="h5 mb-0 fw-bold text-capitalize text-truncate">
               {activeTab === 'pos' && !isAdmin
-                ? t.staffDashboard
+                ? isCustomer
+                  ? lang === 'sw'
+                    ? 'Oda Zangu'
+                    : 'My Orders'
+                  : t.staffDashboard
                 : activeTab === 'expenses'
                 ? t.expenses
                 : activeTab === 'customers'
@@ -694,19 +907,24 @@ export default function App() {
           {activeTab === 'pos' &&
             (isAdmin ? (
               <StatsBar orders={orders} lang={lang} />
-            ) : (
+            ) : isCustomer ? null : (
               <StaffDashboard orders={orders} user={user} lang={lang} />
             ))}
 
-          {activeTab === 'pos' && (
+          {activeTab === 'pos' && isCustomer && (
+            <CustomerPortal
+              user={user}
+              orders={orders}
+              onCreateOrder={handleAddOrder}
+              notify={notify}
+              lang={lang}
+            />
+          )}
+
+          {activeTab === 'pos' && !isCustomer && (
             <div className="row g-4">
               <div className="col-xl-5">
-                <NewOrderForm
-                  onAdd={handleAddOrder}
-                  notify={notify}
-                  lang={lang}
-                  orders={orders}
-                />
+                <NewOrderForm onAdd={handleAddOrder} notify={notify} lang={lang} orders={orders} />
               </div>
               <div className="col-xl-7">
                 {loading ? (
@@ -725,7 +943,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'customers' && (
+          {activeTab === 'customers' && !isCustomer && (
             <div className="custom-card">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h4 className="fw-bold mb-0">{t.customers}</h4>
@@ -811,7 +1029,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'expenses' && (
+          {activeTab === 'expenses' && !isCustomer && (
             <div className="row g-4">
               <div className="col-md-4">
                 <div className="custom-card">
@@ -853,11 +1071,7 @@ export default function App() {
                         />
                       </div>
                       <div className="d-flex gap-2 mt-2">
-                        <button
-                          type="submit"
-                          className="btn-primary-custom"
-                          disabled={savingExpense}
-                        >
+                        <button type="submit" className="btn-primary-custom" disabled={savingExpense}>
                           {savingExpense
                             ? lang === 'sw'
                               ? 'Inahifadhi…'
@@ -904,11 +1118,7 @@ export default function App() {
                           required
                         />
                       </div>
-                      <button
-                        type="submit"
-                        className="btn-primary-custom mt-2"
-                        disabled={savingExpense}
-                      >
+                      <button type="submit" className="btn-primary-custom mt-2" disabled={savingExpense}>
                         {savingExpense
                           ? lang === 'sw'
                             ? 'Inahifadhi…'
@@ -985,9 +1195,7 @@ export default function App() {
                             <th>{lang === 'sw' ? 'Aliyeweka' : 'Recorded By'}</th>
                             <th className="text-end">{lang === 'sw' ? 'Kiasi' : 'Amount'}</th>
                             {isAdmin && (
-                              <th className="text-end">
-                                {lang === 'sw' ? 'Hatua' : 'Action'}
-                              </th>
+                              <th className="text-end">{lang === 'sw' ? 'Hatua' : 'Action'}</th>
                             )}
                           </tr>
                         </thead>
@@ -1055,7 +1263,6 @@ export default function App() {
         </main>
       </div>
 
-      {/* 👇 Modal ya Kuhariri Mteja (Customer Edit Modal) */}
       {editingCustomer && (
         <div
           className="position-fixed top-0 start-0 w-100 h-100 d-flex align-items-center justify-content-center p-3"
@@ -1067,7 +1274,9 @@ export default function App() {
             </h5>
             <form onSubmit={handleSaveCustomerEdit}>
               <div className="mb-3">
-                <label className="form-label small fw-semibold">{lang === 'sw' ? 'Jina Kamili' : 'Full Name'}</label>
+                <label className="form-label small fw-semibold">
+                  {lang === 'sw' ? 'Jina Kamili' : 'Full Name'}
+                </label>
                 <input
                   type="text"
                   className="form-control"
@@ -1077,7 +1286,9 @@ export default function App() {
                 />
               </div>
               <div className="mb-4">
-                <label className="form-label small fw-semibold">{lang === 'sw' ? 'Namba ya Simu' : 'Phone Number'}</label>
+                <label className="form-label small fw-semibold">
+                  {lang === 'sw' ? 'Namba ya Simu' : 'Phone Number'}
+                </label>
                 <input
                   type="text"
                   className="form-control"
@@ -1096,7 +1307,13 @@ export default function App() {
                   {lang === 'sw' ? 'Ghairi' : 'Cancel'}
                 </button>
                 <button type="submit" className="btn btn-primary" disabled={savingCustomer}>
-                  {savingCustomer ? (lang === 'sw' ? 'Inahifadhi…' : 'Saving…') : (lang === 'sw' ? 'Hifadhi' : 'Save')}
+                  {savingCustomer
+                    ? lang === 'sw'
+                      ? 'Inahifadhi…'
+                      : 'Saving…'
+                    : lang === 'sw'
+                    ? 'Hifadhi'
+                    : 'Save'}
                 </button>
               </div>
             </form>
@@ -1113,13 +1330,8 @@ export default function App() {
             className={`toast-header text-white border-0 bg-${toast.type}`}
             style={{ borderTopLeftRadius: '0.5rem', borderTopRightRadius: '0.5rem' }}
           >
-            <strong className="me-auto">
-              {toast.type === 'danger' ? 'Error' : 'Success'}
-            </strong>
-            <button
-              className="btn-close btn-close-white"
-              onClick={() => setToast(null)}
-            />
+            <strong className="me-auto">{toast.type === 'danger' ? 'Error' : 'Success'}</strong>
+            <button className="btn-close btn-close-white" onClick={() => setToast(null)} />
           </div>
           <div className="toast-body fw-medium">{toast.text}</div>
         </div>

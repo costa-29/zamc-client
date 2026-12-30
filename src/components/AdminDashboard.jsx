@@ -184,6 +184,19 @@ export default function AdminDashboard({
     });
   };
 
+  // Amount actually received in cash for this order
+  const getOrderCashPaid = (order) => {
+    const totalVal = Number(order.total) || 0;
+    if (order.paymentStatus === 'paid') return totalVal;
+    return Math.min(totalVal, Math.max(0, Number(order.amountPaid) || 0));
+  };
+
+  // Also treat pending orders as non-revenue
+  const getOrderRevenue = (order) => {
+    if (order.status === 'pending') return 0;
+    return getOrderCashPaid(order);
+  };
+
   const monthlyRows = useMemo(() => {
     const map = new Map();
 
@@ -206,7 +219,7 @@ export default function AdminDashboard({
       if (!key) continue;
       const entry = ensureMonth(key);
       entry.orderCount += 1;
-      entry.sales += Number(o.total) || 0;
+      entry.sales += getOrderRevenue(o);
     }
 
     for (const e of expenses) {
@@ -274,8 +287,9 @@ export default function AdminDashboard({
     });
   }, [orders, filterStaff, filterDate, t.unknown]);
 
+  // Total Sales (Filter) — cash actually received (excludes pending)
   const totalIncome = useMemo(
-    () => filteredOrders.reduce((s, o) => s + (Number(o.total) || 0), 0),
+    () => filteredOrders.reduce((s, o) => s + getOrderRevenue(o), 0),
     [filteredOrders]
   );
 
@@ -291,16 +305,17 @@ export default function AdminDashboard({
       .reduce((s, e) => s + (Number(e.amount) || 0), 0);
   }, [expenses, filterDate]);
 
+  // Today's Sales & This Month — cash actually received
   const { todaySales, monthSales } = useMemo(() => {
     const now = new Date();
 
     const todayTotal = orders
       .filter((o) => isSameDay(o.createdAt, now))
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+      .reduce((s, o) => s + getOrderRevenue(o), 0);
 
     const monthTotal = orders
       .filter((o) => isSameMonth(o.createdAt, now))
-      .reduce((s, o) => s + (Number(o.total) || 0), 0);
+      .reduce((s, o) => s + getOrderRevenue(o), 0);
 
     return {
       todaySales: todayTotal,
@@ -314,7 +329,7 @@ export default function AdminDashboard({
     for (const o of filteredOrders) {
       const totalVal = Number(o.total) || 0;
       const paidVal = getOrderPaidAmount(o);
-      cash += paidVal;
+      if (o.status !== 'pending') cash += paidVal;
       due += Math.max(0, totalVal - paidVal);
     }
     return { collectedCash: cash, pendingBalance: due };
@@ -428,7 +443,9 @@ export default function AdminDashboard({
     isAdmin && (typeof onUpdateOrder === 'function' || typeof onDeleteOrder === 'function');
 
   const handlePrintReport = () => {
-    const rowsHtml = filteredOrders.map(o => `
+    const rowsHtml = filteredOrders
+      .map(
+        (o) => `
       <tr>
         <td>${o.id}</td>
         <td>${new Date(o.createdAt).toLocaleDateString()}</td>
@@ -436,7 +453,9 @@ export default function AdminDashboard({
         <td>${o.staffName || t.unknown}</td>
         <td style="text-align:right;">TZS ${(Number(o.total) || 0).toLocaleString()}</td>
       </tr>
-    `).join('');
+    `
+      )
+      .join('');
 
     const printWindow = window.open('', '_blank');
     printWindow.document.write(`
@@ -501,7 +520,6 @@ export default function AdminDashboard({
 
   return (
     <div>
-      {/* Top KPI Cards - Redesigned to match StatsBar */}
       <div className="row g-4 mb-4">
         <div className="col-12 col-sm-6 col-md-3">
           <div className="custom-card h-100 d-flex align-items-center justify-content-between p-3">
@@ -573,7 +591,6 @@ export default function AdminDashboard({
         </div>
       </div>
 
-      {/* Collected Cash vs Pending Balances Breakdown */}
       <div className="custom-card mb-4">
         <div
           className={isCashOpen ? 'mb-3 pb-2 border-bottom' : 'mb-0'}
@@ -619,7 +636,6 @@ export default function AdminDashboard({
         )}
       </div>
 
-      {/* Monthly Profit Tracker */}
       <div className="custom-card mb-4">
         <div
           className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${
@@ -724,7 +740,6 @@ export default function AdminDashboard({
         )}
       </div>
 
-      {/* Filter & Sales Table */}
       <div className="custom-card mb-4">
         <div
           className={`d-flex flex-wrap justify-content-between align-items-center gap-2 ${

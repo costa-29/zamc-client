@@ -1,22 +1,6 @@
 import { useState, useMemo, useEffect } from 'react';
 import { PRICE_LIST } from '../data/pricing';
 
-const newRow = () => ({
-  key: crypto.randomUUID(),
-  garmentId: PRICE_LIST[0].id,
-  customName: '',
-  qty: 1,
-  price: PRICE_LIST[0].price,
-});
-
-const newCustomRow = () => ({
-  key: crypto.randomUUID(),
-  garmentId: 'custom',
-  customName: '',
-  qty: 1,
-  price: 0,
-});
-
 const normalizePhone = (raw = '') => {
   const digits = String(raw).replace(/\D/g, '');
   if (!digits) return '';
@@ -25,7 +9,6 @@ const normalizePhone = (raw = '') => {
   return digits.length > 9 ? digits.slice(-9) : digits;
 };
 
-// Category helper (matches ids from pricing.js)
 const HOUSEHOLD_IDS = new Set([
   'blanket_kubwa', 'blanket_dogo', 'comforter_duvet', 'towel', 'pazia',
   'baby_shawl', 'viatu_pair', 'bag_mkoba', 'seat_cover', 'midoli',
@@ -40,7 +23,9 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
   const [name, setName] = useState('');
   const [phone, setPhone] = useState('');
   const [autofilledName, setAutofilledName] = useState('');
-  const [rows, setRows] = useState([newRow()]);
+  const [rows, setRows] = useState([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [itemSearch, setItemSearch] = useState('');
   const [paymentStatus, setPaymentStatus] = useState('unpaid');
   const [depositAmount, setDepositAmount] = useState('');
   const [error, setError] = useState('');
@@ -51,15 +36,19 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
   const texts = {
     sw: {
       title: 'Unda Oda Mpya',
-      subtitle: 'Jaza taarifa za mteja na mavazi haraka',
+      subtitle: 'Jaza taarifa za mteja na ongeza vitu kadhaa kwa oda moja',
       customerName: 'Jina la Mteja',
       phoneNumber: 'Namba ya Simu',
       returningBadge: 'Mteja wa zamani',
       garments: 'Mavazi / Nguo',
+      pickItem: 'Chagua Nguo / Kitu',
+      searchItems: 'Tafuta kitu...',
+      pickPlaceholder: '-- Chagua kitu --',
+      addSelected: '+ Ongeza Kwenye Oda',
       qtyLabel: 'Idadi',
       priceLabel: 'Bei (TZS)',
       lineSubtotal: 'Jumla ndogo',
-      addItem: '+ Ongeza Nguo Nyingine',
+      addItem: '+ Ongeza Kitu Custom',
       paymentStatusLabel: 'Hali ya Malipo',
       payUnpaid: 'Hajalipa',
       payUnpaidSub: 'Lipa baadaye',
@@ -90,18 +79,24 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       successSub: 'Oda imehifadhiwa kikamilifu.',
       printNowBtn: '🖨️ Chapisha Risiti',
       newOrderBtn: 'Anza Oda Mpya',
+      emptyRows: 'Bado hujachagua kitu. Tumia dropdown hapo juu.',
+      noSearchResults: 'Hakuna kitu kinacholingana na utafutaji wako.',
     },
     en: {
       title: 'Create New Order',
-      subtitle: 'Fast counter entry for garments & payment',
+      subtitle: 'Enter customer details and add multiple items to one order',
       customerName: 'Customer Name',
       phoneNumber: 'Phone Number',
       returningBadge: 'Returning customer',
       garments: 'Garments',
+      pickItem: 'Select Garment / Item',
+      searchItems: 'Search item...',
+      pickPlaceholder: '-- Select item --',
+      addSelected: '+ Add to Order',
       qtyLabel: 'Qty',
       priceLabel: 'Price (TZS)',
       lineSubtotal: 'Subtotal',
-      addItem: '+ Add Another Garment',
+      addItem: '+ Add Custom Item',
       paymentStatusLabel: 'Payment Status',
       payUnpaid: 'Unpaid',
       payUnpaidSub: 'Pay on pickup',
@@ -132,6 +127,8 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       successSub: 'Order has been saved successfully.',
       printNowBtn: '🖨️ Print Receipt Now',
       newOrderBtn: 'Start New Order',
+      emptyRows: 'No items selected yet. Use the dropdown above.',
+      noSearchResults: 'No items match your search.',
     },
   };
 
@@ -171,48 +168,82 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
     paymentStatus === 'paid' ? total : paymentStatus === 'deposit' ? numericDeposit : 0;
   const balanceDue = Math.max(0, total - amountPaid);
 
-  // Auto-fill 50% whenever in deposit mode and total changes
   useEffect(() => {
     if (paymentStatus === 'deposit') {
-      if (total > 1) {
-        setDepositAmount(String(Math.floor(total / 2)));
-      } else {
-        setDepositAmount('');
-      }
+      if (total > 1) setDepositAmount(String(Math.floor(total / 2)));
+      else setDepositAmount('');
     }
   }, [total, paymentStatus]);
 
   const patchRow = (key, patch) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
 
-  const pickGarment = (key, garmentId) => {
-    if (garmentId === 'custom') {
-      patchRow(key, { garmentId: 'custom', customName: '', price: 0 });
+  const removeRow = (key) =>
+    setRows((rs) => rs.filter((r) => r.key !== key));
+
+  // Filter items based on search query
+  const filteredPriceList = useMemo(() => {
+    const q = itemSearch.trim().toLowerCase();
+    if (!q) return PRICE_LIST;
+    return PRICE_LIST.filter((g) => g.name.toLowerCase().includes(q));
+  }, [itemSearch]);
+
+  const handleAddSelected = () => {
+    if (!selectedId) return;
+    setError('');
+
+    if (selectedId === 'custom') {
+      setRows((prev) => [
+        ...prev,
+        {
+          key: crypto.randomUUID(),
+          garmentId: 'custom',
+          customName: '',
+          qty: 1,
+          price: 0,
+        },
+      ]);
+      setSelectedId('');
       return;
     }
-    const g = PRICE_LIST.find((p) => p.id === garmentId);
-    patchRow(key, {
-      garmentId,
-      customName: '',
-      price: g ? g.price : 0,
+
+    const g = PRICE_LIST.find((p) => p.id === selectedId);
+    if (!g) return;
+
+    setRows((prev) => {
+      const existing = prev.find((r) => r.garmentId === g.id);
+      if (existing) {
+        return prev.map((r) =>
+          r.key === existing.key ? { ...r, qty: Number(r.qty) + 1 } : r
+        );
+      }
+      return [
+        ...prev,
+        {
+          key: crypto.randomUUID(),
+          garmentId: g.id,
+          customName: '',
+          qty: 1,
+          price: g.price,
+        },
+      ];
     });
+    setSelectedId('');
+  };
+
+  const handleSelectPayment = (key) => {
+    setPaymentStatus(key);
+    if (key === 'deposit') {
+      if (total > 1) setDepositAmount(String(Math.floor(total / 2)));
+    } else {
+      setDepositAmount('');
+    }
   };
 
   const applyHalfDeposit = () => {
     if (total <= 1) return;
     setPaymentStatus('deposit');
     setDepositAmount(String(Math.floor(total / 2)));
-  };
-
-  const handleSelectPayment = (key) => {
-    setPaymentStatus(key);
-    if (key === 'deposit') {
-      if (total > 1) {
-        setDepositAmount(String(Math.floor(total / 2)));
-      }
-    } else {
-      setDepositAmount('');
-    }
   };
 
   const submit = (e) => {
@@ -266,6 +297,7 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         items: pendingPayload.items,
         paymentStatus: pendingPayload.paymentStatus,
         amountPaid: pendingPayload.amountPaid,
+        status: 'confirmed',
       });
       if (ok) {
         setCreatedOrder({ ...pendingPayload, id: 'PENDING' });
@@ -281,7 +313,7 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
     if (!createdOrder) return;
     const balance = createdOrder.balanceDue;
     const itemsHtml = createdOrder.items
-      .map(i => `<tr><td>${i.qty}x ${i.name}</td><td style="text-align:right;">TZS ${(i.qty * i.price).toLocaleString()}</td></tr>`)
+      .map((i) => `<tr><td>${i.qty}x ${i.name}</td><td style="text-align:right;">TZS ${(i.qty * i.price).toLocaleString()}</td></tr>`)
       .join('');
 
     const printWindow = window.open('', '_blank');
@@ -329,7 +361,7 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
             <div>Balance: TZS ${Number(balance).toLocaleString()}</div>
           </div>
           <div class="footer">
-            <p><strong>NB: LIPIA 50% KABLA YA HUDUMA, 50% BAADA YA HUDUMA</strong></p>
+            <p><strong>NB: LIPIA 50% KABLA YA HUDUMA, 50% BAADA YA HUDUMA (AU LIPA YOTE KWA PAMOJA)</strong></p>
             <p>Thank you for choosing Zamc Dry Cleaners!</p>
             <p>Goods not collected within 30 days will be sold.</p>
           </div>
@@ -347,9 +379,11 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
     setName('');
     setPhone('');
     setAutofilledName('');
-    setRows([newRow()]);
+    setRows([]);
     setPaymentStatus('unpaid');
     setDepositAmount('');
+    setSelectedId('');
+    setItemSearch('');
     setError('');
   };
 
@@ -399,18 +433,12 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
         </div>
         <h3 className="fw-bold mb-2">{t.successTitle}</h3>
         <p className="text-muted mb-4">{t.successSub}</p>
-        
+
         <div className="d-flex flex-column gap-2 w-100" style={{ maxWidth: '300px' }}>
-          <button 
-            className="btn btn-primary fw-bold py-2" 
-            onClick={handlePrintCreated}
-          >
+          <button className="btn btn-primary fw-bold py-2" onClick={handlePrintCreated}>
             {t.printNowBtn}
           </button>
-          <button 
-            className="btn btn-outline-secondary fw-bold py-2" 
-            onClick={handleStartNew}
-          >
+          <button className="btn btn-outline-secondary fw-bold py-2" onClick={handleStartNew}>
             {t.newOrderBtn}
           </button>
         </div>
@@ -480,8 +508,94 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
               </span>
             </div>
 
+            {/* Search + Dropdown picker */}
+            <div className="mb-2">
+              <label className="form-label-custom small mb-1">{t.searchItems}</label>
+              <input
+                type="text"
+                className="form-control-custom w-100 mb-2"
+                style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                placeholder={t.searchItems}
+                value={itemSearch}
+                onChange={(e) => setItemSearch(e.target.value)}
+              />
+
+              <div className="d-flex gap-2">
+                <select
+                  className="form-control-custom flex-grow-1 fw-semibold"
+                  style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                  value={selectedId}
+                  onChange={(e) => setSelectedId(e.target.value)}
+                >
+                  <option value="">{t.pickPlaceholder}</option>
+
+                  {filteredPriceList.length === 0 && (
+                    <option value="" disabled>
+                      {t.noSearchResults}
+                    </option>
+                  )}
+
+                  {filteredPriceList.filter((g) => isClothes(g.id)).length > 0 && (
+                    <optgroup label="NGUO">
+                      {filteredPriceList
+                        .filter((g) => isClothes(g.id))
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name} — TZS {g.price.toLocaleString()}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+
+                  {filteredPriceList.filter((g) => isHousehold(g.id)).length > 0 && (
+                    <optgroup label="VITU VYA NYUMBANI">
+                      {filteredPriceList
+                        .filter((g) => isHousehold(g.id))
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {g.name} — TZS {g.price.toLocaleString()}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+
+                  {filteredPriceList.filter((g) => g.id === 'custom').length > 0 && (
+                    <optgroup label="Custom">
+                      {filteredPriceList
+                        .filter((g) => g.id === 'custom')
+                        .map((g) => (
+                          <option key={g.id} value={g.id}>
+                            {t.addItem}
+                          </option>
+                        ))}
+                    </optgroup>
+                  )}
+                </select>
+
+                <button
+                  type="button"
+                  className="btn btn-primary fw-semibold text-nowrap"
+                  style={{ borderRadius: '0.5rem' }}
+                  onClick={handleAddSelected}
+                  disabled={!selectedId}
+                >
+                  {t.addSelected}
+                </button>
+              </div>
+            </div>
+
+            {rows.length === 0 && (
+              <div
+                className="text-center text-muted small py-4 rounded-3 border"
+                style={{ backgroundColor: 'rgba(248, 249, 250, 0.72)' }}
+              >
+                {t.emptyRows}
+              </div>
+            )}
+
             {rows.map((r) => {
               const lineTotal = (Number(r.qty) || 0) * (Number(r.price) || 0);
+              const garment = PRICE_LIST.find((p) => p.id === r.garmentId);
               return (
                 <div
                   key={r.key}
@@ -491,114 +605,71 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
                     borderColor: 'rgba(222, 226, 230, 0.85)',
                   }}
                 >
-                  <div className="d-flex flex-wrap flex-sm-nowrap gap-2 align-items-center">
-                    <div className="flex-grow-1 w-100">
-                      {r.garmentId === 'custom' ? (
-                        <input
-                          type="text"
-                          autoFocus
-                          className="form-control-custom w-100 fw-semibold border-primary"
-                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.95)' }}
-                          placeholder={t.placeholderCustom}
-                          value={r.customName}
-                          onChange={(e) => patchRow(r.key, { customName: e.target.value })}
-                        />
-                      ) : (
-                        <select
-                          className="form-control-custom w-100 fw-semibold"
-                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                          value={r.garmentId}
-                          onChange={(e) => pickGarment(r.key, e.target.value)}
-                        >
-                          <optgroup label="NGUO">
-                            {PRICE_LIST.filter((g) => isClothes(g.id)).map((g) => (
-                              <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="VITU VYA NYUMBANI">
-                            {PRICE_LIST.filter((g) => isHousehold(g.id)).map((g) => (
-                              <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                          </optgroup>
-                          <optgroup label="Custom">
-                            {PRICE_LIST.filter((g) => g.id === 'custom').map((g) => (
-                              <option key={g.id} value={g.id}>{g.name}</option>
-                            ))}
-                          </optgroup>
-                        </select>
-                      )}
+                  {r.garmentId === 'custom' ? (
+                    <div className="mb-2">
+                      <input
+                        type="text"
+                        autoFocus
+                        className="form-control-custom w-100 fw-semibold border-primary"
+                        style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.95)' }}
+                        placeholder={t.placeholderCustom}
+                        value={r.customName}
+                        onChange={(e) => patchRow(r.key, { customName: e.target.value })}
+                      />
+                    </div>
+                  ) : (
+                    <div className="fw-bold mb-2">{garment?.name || 'Item'}</div>
+                  )}
+
+                  <div className="d-flex gap-2 align-items-center">
+                    <div style={{ width: '72px' }}>
+                      <input
+                        type="number"
+                        min="1"
+                        aria-label={t.qtyLabel}
+                        className="form-control-custom text-center fw-semibold"
+                        style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                        value={r.qty}
+                        onChange={(e) =>
+                          patchRow(r.key, { qty: Math.max(1, Number(e.target.value) || 1) })
+                        }
+                      />
                     </div>
 
-                    <div className="d-flex gap-2 w-100 w-sm-auto">
-                      <div style={{ width: '72px' }}>
-                        <input
-                          type="number"
-                          min="1"
-                          aria-label={t.qtyLabel}
-                          className="form-control-custom text-center fw-semibold"
-                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                          value={r.qty}
-                          onChange={(e) =>
-                            patchRow(r.key, { qty: Math.max(1, Number(e.target.value) || 1) })
-                          }
-                        />
-                      </div>
-
-                      <div className="flex-grow-1" style={{ minWidth: '90px' }}>
-                        <input
-                          type="number"
-                          min="0"
-                          aria-label={t.priceLabel}
-                          className="form-control-custom text-end fw-bold"
-                          style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                          value={r.price || ''}
-                          onChange={(e) =>
-                            patchRow(r.key, { price: Number(e.target.value) || 0 })
-                          }
-                          placeholder="0"
-                        />
-                      </div>
-
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-link text-danger text-decoration-none px-1"
-                        disabled={rows.length === 1}
-                        onClick={() => setRows((rs) => rs.filter((x) => x.key !== r.key))}
-                        title="Remove item"
-                      >
-                        ✕
-                      </button>
+                    <div className="flex-grow-1" style={{ minWidth: '90px' }}>
+                      <input
+                        type="number"
+                        min="0"
+                        aria-label={t.priceLabel}
+                        className="form-control-custom text-end fw-bold"
+                        style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
+                        value={r.price || ''}
+                        onChange={(e) => patchRow(r.key, { price: Number(e.target.value) || 0 })}
+                        placeholder="0"
+                      />
                     </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-danger"
+                      onClick={() => removeRow(r.key)}
+                    >
+                      ✕
+                    </button>
                   </div>
 
                   <div className="d-flex justify-content-between align-items-center mt-2 pt-1 border-top border-light-subtle small text-muted">
                     <span>
                       {t.qtyLabel}: <strong className="text-dark">{r.qty}</strong> ×{' '}
-                      <strong className="text-dark">
-                        TZS {(Number(r.price) || 0).toLocaleString()}
-                      </strong>
+                      <strong className="text-dark">TZS {(Number(r.price) || 0).toLocaleString()}</strong>
                     </span>
                     <span>
-                      {t.lineSubtotal}:{' '}
-                      <strong className="text-dark">TZS {lineTotal.toLocaleString()}</strong>
+                      {t.lineSubtotal}: <strong className="text-dark">TZS {lineTotal.toLocaleString()}</strong>
                     </span>
                   </div>
                 </div>
               );
             })}
-
-            <button
-              type="button"
-              className="btn btn-outline-primary w-100 fw-semibold py-2"
-              style={{
-                borderRadius: '0.55rem',
-                fontSize: '0.85rem',
-                backgroundColor: 'rgba(255, 255, 255, 0.65)',
-              }}
-              onClick={() => setRows((rs) => [...rs, newCustomRow()])}
-            >
-              {t.addItem}
-            </button>
           </div>
 
           <div

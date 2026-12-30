@@ -21,6 +21,17 @@ const cleanSmsValue = (val) =>
     .replace(/[\r\n]+/g, ' ')
     .trim();
 
+// Keep short usernames (e.g. admin 00000000) untouched.
+// Normalize real Tanzanian numbers to 255XXXXXXXXX.
+const normalizePhone = (raw = '') => {
+  const digits = String(raw).replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.length < 9) return digits;
+  if (digits.startsWith('0')) return '255' + digits.slice(1);
+  if (!digits.startsWith('255')) return '255' + digits;
+  return digits;
+};
+
 async function req(path, opts = {}, { timeoutMs = 60000 } = {}) {
   const headers = { ...(opts.headers || {}) };
   if (opts.body) headers['Content-Type'] = 'application/json';
@@ -65,13 +76,19 @@ async function req(path, opts = {}, { timeoutMs = 60000 } = {}) {
 
 // --- ORDERS ---
 export const fetchOrders = () => req('/api/orders');
-export const createOrder = (data) =>
-  req('/api/orders', { method: 'POST', body: JSON.stringify(data) });
+
+export const createOrder = (data) => {
+  const payload = { ...data };
+  if (payload.phone) payload.phone = normalizePhone(payload.phone);
+  return req('/api/orders', { method: 'POST', body: JSON.stringify(payload) });
+};
+
 export const patchOrder = (id, patch) =>
   req(`/api/orders/${encodeURIComponent(id)}`, {
     method: 'PATCH',
     body: JSON.stringify(patch),
   });
+
 export const deleteOrder = (id) =>
   req(`/api/orders/${encodeURIComponent(id)}`, { method: 'DELETE' });
 
@@ -101,6 +118,7 @@ export function personalize(template, order) {
     : '';
 
   const firstName = cleanSmsValue((order.customerName || 'Customer').split(' ')[0]);
+  const halfNum = Math.floor(totalNum / 2);
 
   return String(template ?? '')
     .replaceAll('{name}', firstName)
@@ -108,6 +126,7 @@ export function personalize(template, order) {
     .replaceAll('{total}', totalNum.toLocaleString())
     .replaceAll('{paid}', paidNum.toLocaleString())
     .replaceAll('{balance}', balanceNum.toLocaleString())
+    .replaceAll('{half}', halfNum.toLocaleString())
     .replaceAll('{items}', itemsText);
 }
 
@@ -116,15 +135,28 @@ export const login = (phone, password) =>
   req('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify({
-      phone: String(phone ?? '').trim(),
+      phone: normalizePhone(phone),
+      password: String(password ?? ''),
+    }),
+  });
+
+export const register = (name, phone, password) =>
+  req('/api/auth/register', {
+    method: 'POST',
+    body: JSON.stringify({
+      name: String(name ?? '').trim(),
+      phone: normalizePhone(phone),
       password: String(password ?? ''),
     }),
   });
 
 export const fetchUsers = () => req('/api/users');
 
-export const createUser = (data) =>
-  req('/api/users', { method: 'POST', body: JSON.stringify(data) });
+export const createUser = (data) => {
+  const payload = { ...data };
+  if (payload.phone) payload.phone = normalizePhone(payload.phone);
+  return req('/api/users', { method: 'POST', body: JSON.stringify(payload) });
+};
 
 export const deleteUser = (id) =>
   req(`/api/users/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -141,12 +173,15 @@ export const updateUserStatus = (id, is_active) =>
     body: JSON.stringify({ is_active }),
   });
 
-// --- CUSTOMERS (New) ---
-export const updateCustomer = (id, data) =>
-  req(`/api/customers/${encodeURIComponent(id)}`, {
+// --- CUSTOMERS ---
+export const updateCustomer = (id, data) => {
+  const payload = { ...data };
+  if (payload.phone) payload.phone = normalizePhone(payload.phone);
+  return req(`/api/customers/${encodeURIComponent(id)}`, {
     method: 'PATCH',
-    body: JSON.stringify(data),
+    body: JSON.stringify(payload),
   });
+};
 
 export const deleteCustomer = (id) =>
   req(`/api/customers/${encodeURIComponent(id)}`, { method: 'DELETE' });
