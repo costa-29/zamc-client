@@ -16,8 +16,8 @@ const {
   patchOrder,
   deleteOrder,
   login,
-  register,
   setAuthToken,
+  fetchOrdersByPhone,
   fetchExpenses,
   addExpense,
   fetchUsers,
@@ -30,6 +30,11 @@ const {
   updateCustomer,
   deleteCustomer,
 } = api;
+
+// Business contact info — update here if it changes
+const CONTACT_PHONE = '+255 625 837 593';
+const CONTACT_PHONE_RAW = '+255625837593';
+const CONTACT_ADDRESS = 'Mabatini Street, Mbeya Mjini, Tanzania';
 
 const deduplicateById = (list = []) => {
   const seen = new Set();
@@ -54,21 +59,13 @@ export default function App() {
     }
   });
 
+  const [guestView, setGuestView] = useState('order'); // 'order' | 'staff-login'
+
   const [loginPhone, setLoginPhone] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [loggingIn, setLoggingIn] = useState(false);
   const [loginError, setLoginError] = useState('');
-
-  const [authMode, setAuthMode] = useState('login');
-  const [regName, setRegName] = useState('');
-  const [regPhone, setRegPhone] = useState('');
-  const [regPassword, setRegPassword] = useState('');
-  const [regConfirm, setRegConfirm] = useState('');
-  const [showRegPassword, setShowRegPassword] = useState(false);
-  const [registering, setRegistering] = useState(false);
-  const [registerError, setRegisterError] = useState('');
-  const [registerSuccess, setRegisterSuccess] = useState('');
 
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
@@ -106,7 +103,6 @@ export default function App() {
   const [editCustomerPhone, setEditCustomerPhone] = useState('');
   const [savingCustomer, setSavingCustomer] = useState(false);
 
-  // Track pending order count for new-order notifications
   const prevPendingCountRef = useRef(null);
 
   const notify = (type, text) => {
@@ -167,23 +163,17 @@ export default function App() {
     }
     loadData();
 
-    // Auto-poll for new orders every 15 seconds (staff & admin only)
-    if (user.role !== 'customer') {
-      const interval = setInterval(async () => {
-        try {
-          const ordersData = await fetchOrders();
-          if (Array.isArray(ordersData)) setOrders(ordersData);
-        } catch (_e) {
-          // silent failure on poll
-        }
-      }, 15000);
-      return () => clearInterval(interval);
-    }
+    const interval = setInterval(async () => {
+      try {
+        const ordersData = await fetchOrders();
+        if (Array.isArray(ordersData)) setOrders(ordersData);
+      } catch (_e) {}
+    }, 15000);
+    return () => clearInterval(interval);
   }, [user]);
 
-  // Notify when pending orders increase
   useEffect(() => {
-    if (!user || user.role === 'customer') return;
+    if (!user) return;
 
     const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
@@ -229,54 +219,12 @@ export default function App() {
     }
   };
 
-  const handleRegister = async (e) => {
-    e.preventDefault();
-    if (registering) return;
-    setRegisterError('');
-    setRegisterSuccess('');
-
-    if (!regName.trim())
-      return setRegisterError(lang === 'sw' ? 'Jina kamili linahitajika.' : 'Full name is required.');
-    if (!regPhone.trim())
-      return setRegisterError(lang === 'sw' ? 'Namba ya simu inahitajika.' : 'Phone number is required.');
-    if (regPassword.length < 4)
-      return setRegisterError(
-        lang === 'sw'
-          ? 'Neno la siri liwe na angalau herufi 4.'
-          : 'Password must be at least 4 characters.'
-      );
-    if (regPassword !== regConfirm)
-      return setRegisterError(lang === 'sw' ? 'Maneno ya siri hayalingani.' : 'Passwords do not match.');
-
-    setRegistering(true);
-    try {
-      await register(regName.trim(), regPhone.trim(), regPassword);
-      setRegisterSuccess(
-        lang === 'sw' ? 'Akaunti imeundwa! Sasa unaweza kuingia.' : 'Account created! You can now login.'
-      );
-      setLoginPhone(regPhone.trim());
-      setRegName('');
-      setRegPhone('');
-      setRegPassword('');
-      setRegConfirm('');
-      setTimeout(() => {
-        setAuthMode('login');
-        setRegisterSuccess('');
-      }, 1500);
-    } catch (err) {
-      setRegisterError(
-        err.message || (lang === 'sw' ? 'Usajili umeshindikana.' : 'Registration failed.')
-      );
-    } finally {
-      setRegistering(false);
-    }
-  };
-
   const handleLogout = (e) => {
     e.preventDefault();
     setMobileMenuOpen(false);
     setUser(null);
     setShowPassword(false);
+    setGuestView('order');
     localStorage.removeItem('zamc_user');
     localStorage.removeItem('zamc_token');
     if (typeof setAuthToken === 'function') setAuthToken(null);
@@ -507,74 +455,85 @@ export default function App() {
     }
   };
 
+  // ---------------------------------------------------------------------------
+  // PUBLIC (NO LOGIN) — guest customer page + optional staff login
+  // ---------------------------------------------------------------------------
   if (!user) {
-    return (
-      <div className="login-screen">
-        <div className="login-card">
-          <div className="d-flex justify-content-between align-items-center mb-3">
-            <span className="fw-bold text-primary">Zamc Cleaners</span>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-secondary fw-bold"
-              onClick={() => setLang(lang === 'sw' ? 'en' : 'sw')}
-            >
-              {t.languageToggle}
-            </button>
-          </div>
+    const watermark = (
+      <div
+        aria-hidden="true"
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          opacity: 0.35,
+          backgroundImage: `url("data:image/svg+xml;utf8,${encodeURIComponent(`
+            <svg xmlns='http://www.w3.org/2000/svg' width='400' height='400' viewBox='0 0 400 400'>
+              <defs>
+                <pattern id='p' width='200' height='200' patternUnits='userSpaceOnUse'>
+                  <circle cx='30' cy='30' r='18' fill='none' stroke='%230ea5e9' stroke-width='1.5' opacity='0.5'/>
+                  <circle cx='30' cy='30' r='8' fill='none' stroke='%230ea5e9' stroke-width='1.5' opacity='0.4'/>
+                  <circle cx='160' cy='90' r='22' fill='none' stroke='%2306b6d4' stroke-width='1.5' opacity='0.45'/>
+                  <circle cx='100' cy='170' r='14' fill='none' stroke='%230ea5e9' stroke-width='1.5' opacity='0.35'/>
+                  <path d='M140 30 l4 8 l8 4 l-8 4 l-4 8 l-4 -8 l-8 -4 l8 -4 z' fill='%2338bdf8' opacity='0.35'/>
+                  <path d='M40 140 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3 l6 -3 z' fill='%2306b6d4' opacity='0.35'/>
+                  <path d='M170 160 l3 6 l6 3 l-6 3 l-3 6 l-3 -6 l-6 -3 l6 -3 z' fill='%2338bdf8' opacity='0.3'/>
+                </pattern>
+              </defs>
+              <rect width='400' height='400' fill='url(%23p)'/>
+            </svg>
+          `)}")`,
+        }}
+      />
+    );
 
-          <div className="text-center mb-4">
-            <h2 className="fw-bold mb-1">
-              {authMode === 'login'
-                ? t.loginTitle
-                : lang === 'sw'
-                ? 'Jisajili kama Mteja'
-                : 'Customer Registration'}
-            </h2>
-            <p className="text-muted small mb-0">
-              {authMode === 'login'
-                ? t.loginSubtitle
-                : lang === 'sw'
-                ? 'Tumia namba ya simu kama jina la mtumiaji'
-                : 'Use your phone number as username'}
-            </p>
-          </div>
+    const pageBgStyle = {
+      minHeight: '100vh',
+      background: 'linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 40%, #ecfeff 100%)',
+      position: 'relative',
+      overflow: 'hidden',
+      display: 'flex',
+      flexDirection: 'column',
+    };
 
-          <div className="d-flex mb-3 border rounded overflow-hidden">
-            <button
-              type="button"
-              className={`flex-fill py-2 fw-semibold border-0 ${
-                authMode === 'login' ? 'bg-primary text-white' : 'bg-light text-dark'
-              }`}
-              onClick={() => {
-                setAuthMode('login');
-                setLoginError('');
-                setRegisterError('');
-                setRegisterSuccess('');
-              }}
-            >
-              {lang === 'sw' ? 'Ingia' : 'Login'}
-            </button>
-            <button
-              type="button"
-              className={`flex-fill py-2 fw-semibold border-0 ${
-                authMode === 'register' ? 'bg-primary text-white' : 'bg-light text-dark'
-              }`}
-              onClick={() => {
-                setAuthMode('register');
-                setLoginError('');
-                setRegisterError('');
-                setRegisterSuccess('');
-              }}
-            >
-              {lang === 'sw' ? 'Jisajili' : 'Register'}
-            </button>
-          </div>
+    if (guestView === 'staff-login') {
+      return (
+        <div
+          className="d-flex align-items-center justify-content-center p-3"
+          style={pageBgStyle}
+        >
+          {watermark}
+          <div
+            className="bg-white rounded-4 p-4 w-100"
+            style={{
+              maxWidth: '420px',
+              position: 'relative',
+              zIndex: 1,
+              boxShadow: '0 8px 32px rgba(2,132,199,0.12)',
+            }}
+          >
+            <div className="d-flex justify-content-between align-items-center mb-3 gap-2">
+              <span className="fw-bold" style={{ color: '#0284c7', fontSize: '0.95rem' }}>
+                Zamc Cleaners — Staff
+              </span>
+              <button
+                type="button"
+                className="btn btn-sm btn-outline-secondary fw-bold flex-shrink-0"
+                onClick={() => setLang(lang === 'sw' ? 'en' : 'sw')}
+              >
+                {t.languageToggle}
+              </button>
+            </div>
 
-          {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
-          {registerError && <div className="alert alert-danger py-2 small">{registerError}</div>}
-          {registerSuccess && <div className="alert alert-success py-2 small">{registerSuccess}</div>}
+            <div className="text-center mb-4">
+              <h2 className="fw-bold mb-1" style={{ fontSize: 'clamp(1.25rem, 4vw, 1.5rem)' }}>
+                {t.loginTitle}
+              </h2>
+              <p className="text-muted small mb-0">{t.loginSubtitle}</p>
+            </div>
 
-          {authMode === 'login' ? (
+            {loginError && <div className="alert alert-danger py-2 small">{loginError}</div>}
+
             <form onSubmit={handleLogin}>
               <div className="form-group">
                 <label className="form-label-custom">{t.phoneLabel}</label>
@@ -615,97 +574,187 @@ export default function App() {
                 {loggingIn ? (lang === 'sw' ? 'Inaingia…' : 'Signing in…') : t.loginBtn}
               </button>
             </form>
-          ) : (
-            <form onSubmit={handleRegister}>
-              <div className="form-group">
-                <label className="form-label-custom">
-                  {lang === 'sw' ? 'Jina Kamili' : 'Full Name'}
-                </label>
-                <input
-                  type="text"
-                  className="form-control-custom"
-                  value={regName}
-                  onChange={(e) => setRegName(e.target.value)}
-                  placeholder={lang === 'sw' ? 'Mfano: Juma Mwinyi' : 'e.g. Juma Mwinyi'}
-                  required
-                />
-              </div>
 
-              <div className="form-group">
-                <label className="form-label-custom">
-                  {lang === 'sw' ? 'Namba ya Simu (Username)' : 'Phone Number (Username)'}
-                </label>
-                <input
-                  type="tel"
-                  className="form-control-custom"
-                  value={regPhone}
-                  onChange={(e) => setRegPhone(e.target.value)}
-                  placeholder="+255 712 345 678"
-                  autoComplete="tel"
-                  required
-                />
-                <div className="form-text text-muted" style={{ fontSize: '0.78rem' }}>
-                  {lang === 'sw'
-                    ? 'Tumia namba ya simu inayoanza na +255 (mfano: +255 712 345 678)'
-                    : 'Use a phone number starting with +255 (e.g. +255 712 345 678)'}
-                </div>
-              </div>
+            {/* Contact line */}
+            <div
+              className="text-center mt-3 pt-3 border-top"
+              style={{ fontSize: '0.8rem' }}
+            >
+              <span className="text-muted">
+                {lang === 'sw' ? 'Unahitaji msaada? Piga ' : 'Need help? Call '}
+              </span>
+              <a
+                href={`tel:${CONTACT_PHONE_RAW}`}
+                className="fw-semibold text-decoration-none"
+                style={{ color: '#0284c7' }}
+              >
+                {CONTACT_PHONE}
+              </a>
+            </div>
 
-              <div className="form-group">
-                <label className="form-label-custom">{t.passwordLabel}</label>
-                <div className="position-relative">
-                  <input
-                    type={showRegPassword ? 'text' : 'password'}
-                    className="form-control-custom pe-5"
-                    value={regPassword}
-                    onChange={(e) => setRegPassword(e.target.value)}
-                    placeholder="••••••••"
-                    autoComplete="new-password"
-                    required
-                  />
-                  <button
-                    type="button"
-                    className="btn btn-link text-muted text-decoration-none position-absolute top-50 end-0 translate-middle-y px-2"
-                    onClick={() => setShowRegPassword((prev) => !prev)}
-                  >
-                    {showRegPassword ? 'Hide' : 'Show'}
-                  </button>
-                </div>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label-custom">
-                  {lang === 'sw' ? 'Thibitisha Neno la Siri' : 'Confirm Password'}
-                </label>
-                <input
-                  type={showRegPassword ? 'text' : 'password'}
-                  className="form-control-custom"
-                  value={regConfirm}
-                  onChange={(e) => setRegConfirm(e.target.value)}
-                  placeholder="••••••••"
-                  autoComplete="new-password"
-                  required
-                />
-              </div>
-
-              <button type="submit" className="btn-primary-custom mt-3" disabled={registering}>
-                {registering
-                  ? lang === 'sw'
-                    ? 'Inasajili…'
-                    : 'Registering…'
-                  : lang === 'sw'
-                  ? 'Jisajili'
-                  : 'Register'}
-              </button>
-            </form>
-          )}
+            <button
+              type="button"
+              className="btn btn-link w-100 mt-2 text-decoration-none"
+              onClick={() => {
+                setGuestView('order');
+                setLoginError('');
+              }}
+            >
+              {lang === 'sw' ? '← Rudi kwenye Oda' : '← Back to order page'}
+            </button>
+          </div>
         </div>
+      );
+    }
+
+    // Default public page: guest customer orders (no login)
+    return (
+      <div style={pageBgStyle}>
+        {watermark}
+
+        <header
+          className="bg-white border-bottom px-3 px-md-4 py-2 d-flex justify-content-between align-items-center flex-wrap gap-2"
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            boxShadow: '0 2px 8px rgba(14,165,233,0.08)',
+          }}
+        >
+          <div className="d-flex align-items-center gap-2">
+            <span
+              className="d-flex align-items-center justify-content-center rounded-circle flex-shrink-0"
+              style={{
+                width: '36px',
+                height: '36px',
+                backgroundColor: '#e0f2fe',
+                color: '#0284c7',
+              }}
+            >
+              <svg
+                width="20"
+                height="20"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z" />
+              </svg>
+            </span>
+            <div>
+              <div
+                className="fw-bold"
+                style={{ color: '#0284c7', fontSize: 'clamp(1rem, 4vw, 1.25rem)', lineHeight: 1.1 }}
+              >
+                Zamc Dry Cleaners
+              </div>
+              <div
+                className="text-muted d-none d-sm-block"
+                style={{ fontSize: '0.72rem', marginTop: '-2px' }}
+              >
+                {lang === 'sw' ? 'Usafi wa Kitaalamu' : 'Professional Cleaning'}
+              </div>
+            </div>
+          </div>
+
+          <div className="d-flex align-items-center gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary fw-bold"
+              onClick={() => setLang(lang === 'sw' ? 'en' : 'sw')}
+            >
+              {t.languageToggle}
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-primary fw-bold text-nowrap"
+              onClick={() => setGuestView('staff-login')}
+            >
+              {lang === 'sw' ? 'Ingia' : 'Staff Login'}
+            </button>
+          </div>
+        </header>
+
+        <main
+          className="container-fluid px-3 px-md-4 py-3 py-md-4"
+          style={{ maxWidth: '1200px', position: 'relative', zIndex: 1, flex: '1 0 auto' }}
+        >
+          <CustomerPortal
+            onCreateOrder={createOrder}
+            fetchOrdersByPhone={fetchOrdersByPhone}
+            notify={notify}
+            lang={lang}
+          />
+        </main>
+
+        <footer
+          className="py-3 px-3 border-top"
+          style={{
+            position: 'relative',
+            zIndex: 1,
+            backgroundColor: 'rgba(255,255,255,0.6)',
+            backdropFilter: 'blur(6px)',
+            color: '#475569',
+            fontSize: '0.82rem',
+          }}
+        >
+          <div
+            className="d-flex flex-wrap justify-content-center align-items-center gap-2 gap-md-3 text-center"
+            style={{ maxWidth: '1200px', margin: '0 auto' }}
+          >
+            <a
+              href={`tel:${CONTACT_PHONE_RAW}`}
+              className="d-inline-flex align-items-center gap-1 text-decoration-none fw-semibold"
+              style={{ color: '#0284c7' }}
+            >
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z" />
+              </svg>
+              {CONTACT_PHONE}
+            </a>
+            <span className="text-muted d-none d-sm-inline">•</span>
+            <span className="text-muted">{CONTACT_ADDRESS}</span>
+            <span className="text-muted d-none d-sm-inline">•</span>
+            <span className="text-muted">
+              © {new Date().getFullYear()} Zamc Dry Cleaners
+            </span>
+          </div>
+        </footer>
+
+        {toast && (
+          <div
+            className="toast show position-fixed bottom-0 end-0 m-3 m-md-4 shadow-lg border-0"
+            style={{ zIndex: 2000, borderRadius: '0.5rem', maxWidth: 'calc(100vw - 1.5rem)' }}
+          >
+            <div
+              className={`toast-header text-white border-0 bg-${toast.type}`}
+              style={{ borderTopLeftRadius: '0.5rem', borderTopRightRadius: '0.5rem' }}
+            >
+              <strong className="me-auto">{toast.type === 'danger' ? 'Error' : 'Success'}</strong>
+              <button className="btn-close btn-close-white" onClick={() => setToast(null)} />
+            </div>
+            <div className="toast-body fw-medium">{toast.text}</div>
+          </div>
+        )}
       </div>
     );
   }
 
+  // ---------------------------------------------------------------------------
+  // LOGGED-IN: staff & admin (unchanged)
+  // ---------------------------------------------------------------------------
   const isAdmin = user.role === 'admin';
-  const isCustomer = user.role === 'customer';
   const pendingCount = orders.filter((o) => o.status === 'pending').length;
 
   const normalizedUserName = String(user.name || '').trim().toLowerCase();
@@ -771,46 +820,36 @@ export default function App() {
               selectTab('pos');
             }}
           >
-            {isAdmin
-              ? t.pos
-              : isCustomer
-              ? lang === 'sw'
-                ? 'Oda Zangu'
-                : 'My Orders'
-              : t.staffDashboard}
-            {!isCustomer && pendingCount > 0 && (
+            {isAdmin ? t.pos : t.staffDashboard}
+            {pendingCount > 0 && (
               <span className="badge bg-danger ms-2" style={{ fontSize: '0.65rem' }}>
                 {pendingCount}
               </span>
             )}
           </a>
 
-          {!isCustomer && (
-            <a
-              href="#"
-              className={`nav-item-custom ${activeTab === 'customers' ? 'active' : ''}`}
-              onClick={(e) => {
-                e.preventDefault();
-                selectTab('customers');
-              }}
-            >
-              {t.customers}
-            </a>
-          )}
+          <a
+            href="#"
+            className={`nav-item-custom ${activeTab === 'customers' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              selectTab('customers');
+            }}
+          >
+            {t.customers}
+          </a>
 
-          {!isCustomer && (
-            <a
-              href="#"
-              className={`nav-item-custom ${activeTab === 'expenses' ? 'active' : ''}`}
-              onClick={(e) => {
-                e.preventDefault();
-                selectTab('expenses');
-                refreshExpensesList(false);
-              }}
-            >
-              {t.expenses}
-            </a>
-          )}
+          <a
+            href="#"
+            className={`nav-item-custom ${activeTab === 'expenses' ? 'active' : ''}`}
+            onClick={(e) => {
+              e.preventDefault();
+              selectTab('expenses');
+              refreshExpensesList(false);
+            }}
+          >
+            {t.expenses}
+          </a>
 
           {isAdmin && (
             <a
@@ -849,11 +888,7 @@ export default function App() {
             </button>
             <h1 className="h5 mb-0 fw-bold text-capitalize text-truncate">
               {activeTab === 'pos' && !isAdmin
-                ? isCustomer
-                  ? lang === 'sw'
-                    ? 'Oda Zangu'
-                    : 'My Orders'
-                  : t.staffDashboard
+                ? t.staffDashboard
                 : activeTab === 'expenses'
                 ? t.expenses
                 : activeTab === 'customers'
@@ -904,25 +939,14 @@ export default function App() {
             />
           )}
 
-          {activeTab === 'pos' &&
-            (isAdmin ? (
-              <StatsBar orders={orders} lang={lang} />
-            ) : isCustomer ? null : (
-              <StaffDashboard orders={orders} user={user} lang={lang} />
-            ))}
+          {activeTab === 'pos' && isAdmin && <StatsBar orders={orders} lang={lang} />}
 
-          {activeTab === 'pos' && isCustomer && (
-            <CustomerPortal
-              user={user}
-              orders={orders}
-              onCreateOrder={handleAddOrder}
-              notify={notify}
-              lang={lang}
-            />
+          {activeTab === 'pos' && !isAdmin && (
+            <StaffDashboard orders={orders} user={user} lang={lang} />
           )}
 
-          {activeTab === 'pos' && !isCustomer && (
-            <div className="row g-4">
+          {activeTab === 'pos' && (
+            <div className="row g-4 mt-0">
               <div className="col-xl-5">
                 <NewOrderForm onAdd={handleAddOrder} notify={notify} lang={lang} orders={orders} />
               </div>
@@ -943,7 +967,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'customers' && !isCustomer && (
+          {activeTab === 'customers' && (
             <div className="custom-card">
               <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
                 <h4 className="fw-bold mb-0">{t.customers}</h4>
@@ -1029,7 +1053,7 @@ export default function App() {
             </div>
           )}
 
-          {activeTab === 'expenses' && !isCustomer && (
+          {activeTab === 'expenses' && (
             <div className="row g-4">
               <div className="col-md-4">
                 <div className="custom-card">
@@ -1323,8 +1347,8 @@ export default function App() {
 
       {toast && (
         <div
-          className="toast show position-fixed bottom-0 end-0 m-4 shadow-lg border-0"
-          style={{ zIndex: 2000, borderRadius: '0.5rem' }}
+          className="toast show position-fixed bottom-0 end-0 m-3 m-md-4 shadow-lg border-0"
+          style={{ zIndex: 2000, borderRadius: '0.5rem', maxWidth: 'calc(100vw - 1.5rem)' }}
         >
           <div
             className={`toast-header text-white border-0 bg-${toast.type}`}

@@ -32,10 +32,16 @@ const normalizePhone = (raw = '') => {
   return digits;
 };
 
-async function req(path, opts = {}, { timeoutMs = 60000 } = {}) {
+// A valid Tanzanian number normalizes to 12 digits (255 + 9 digits).
+const isValidPhone = (raw = '') => normalizePhone(raw).length === 12;
+
+// Exported so CustomerPortal can match the same way the API does.
+export { normalizePhone, isValidPhone };
+
+async function req(path, opts = {}, { timeoutMs = 60000, skipAuth = false } = {}) {
   const headers = { ...(opts.headers || {}) };
   if (opts.body) headers['Content-Type'] = 'application/json';
-  if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+  if (authToken && !skipAuth) headers['Authorization'] = `Bearer ${authToken}`;
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -56,11 +62,11 @@ async function req(path, opts = {}, { timeoutMs = 60000 } = {}) {
     clearTimeout(timer);
   }
 
-  if (res.status === 401) {
+  // Only treat 401 as session expiry for authenticated calls.
+  // Public guest calls (skipAuth) should surface the error as-is.
+  if (res.status === 401 && !skipAuth) {
     authToken = null;
-    if (onUnauthorized) {
-      onUnauthorized();
-    }
+    if (onUnauthorized) onUnauthorized();
     throw new Error('Session expired. Please log in again.');
   }
 
@@ -80,7 +86,20 @@ export const fetchOrders = () => req('/api/orders');
 export const createOrder = (data) => {
   const payload = { ...data };
   if (payload.phone) payload.phone = normalizePhone(payload.phone);
-  return req('/api/orders', { method: 'POST', body: JSON.stringify(payload) });
+  // Public guest order — never attach a staff/admin token.
+  return req('/api/orders', { method: 'POST', body: JSON.stringify(payload) }, { skipAuth: true });
+};
+
+// Public guest endpoint — returns ONLY this phone's orders.
+// Always bypasses auth so a logged-in staff browser can't leak a token into a guest call.
+export const fetchOrdersByPhone = (phone) => {
+  const key = normalizePhone(phone);
+  if (!isValidPhone(key)) return Promise.resolve([]);
+  return req(
+    `/api/orders/by-phone/${encodeURIComponent(key)}`,
+    { method: 'GET' },
+    { skipAuth: true }
+  );
 };
 
 export const patchOrder = (id, patch) =>
@@ -140,15 +159,8 @@ export const login = (phone, password) =>
     }),
   });
 
-export const register = (name, phone, password) =>
-  req('/api/auth/register', {
-    method: 'POST',
-    body: JSON.stringify({
-      name: String(name ?? '').trim(),
-      phone: normalizePhone(phone),
-      password: String(password ?? ''),
-    }),
-  });
+// NOTE: customer self-registration removed — customers order without an account.
+// Staff/admin accounts are created by an admin via createUser() below.
 
 export const fetchUsers = () => req('/api/users');
 

@@ -24,8 +24,13 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
   const [phone, setPhone] = useState('');
   const [autofilledName, setAutofilledName] = useState('');
   const [rows, setRows] = useState([]);
-  const [selectedId, setSelectedId] = useState('');
-  const [itemSearch, setItemSearch] = useState('');
+
+  // MULTI-SELECT STATE
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState('');
+  const [pickerCategory, setPickerCategory] = useState('clothes');
+
   const [paymentStatus, setPaymentStatus] = useState('unpaid');
   const [depositAmount, setDepositAmount] = useState('');
   const [error, setError] = useState('');
@@ -41,9 +46,9 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       phoneNumber: 'Namba ya Simu',
       returningBadge: 'Mteja wa zamani',
       garments: 'Mavazi / Nguo',
-      pickItem: 'Chagua Nguo / Kitu',
+      pickItem: 'Chagua Nguo / Vitu (unaweza kuchagua vingi)',
       searchItems: 'Tafuta kitu...',
-      pickPlaceholder: '-- Chagua kitu --',
+      pickPlaceholder: '-- Bonyeza kuchagua vitu --',
       addSelected: '+ Ongeza Kwenye Oda',
       qtyLabel: 'Idadi',
       priceLabel: 'Bei (TZS)',
@@ -79,8 +84,13 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       successSub: 'Oda imehifadhiwa kikamilifu.',
       printNowBtn: '🖨️ Chapisha Risiti',
       newOrderBtn: 'Anza Oda Mpya',
-      emptyRows: 'Bado hujachagua kitu. Tumia dropdown hapo juu.',
+      emptyRows: 'Bado hujachagua kitu. Bonyeza "Chagua Vitu" hapo juu.',
       noSearchResults: 'Hakuna kitu kinacholingana na utafutaji wako.',
+      selectedCount: (n) => `Vitu ${n} vimechaguliwa`,
+      close: 'Funga',
+      categoryClothes: 'Nguo',
+      categoryHousehold: 'Vitu vya Nyumbani',
+      categoryCustom: 'Custom',
     },
     en: {
       title: 'Create New Order',
@@ -89,9 +99,9 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       phoneNumber: 'Phone Number',
       returningBadge: 'Returning customer',
       garments: 'Garments',
-      pickItem: 'Select Garment / Item',
+      pickItem: 'Select Garments / Items (multiple allowed)',
       searchItems: 'Search item...',
-      pickPlaceholder: '-- Select item --',
+      pickPlaceholder: '-- Click to select items --',
       addSelected: '+ Add to Order',
       qtyLabel: 'Qty',
       priceLabel: 'Price (TZS)',
@@ -127,8 +137,13 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       successSub: 'Order has been saved successfully.',
       printNowBtn: '🖨️ Print Receipt Now',
       newOrderBtn: 'Start New Order',
-      emptyRows: 'No items selected yet. Use the dropdown above.',
+      emptyRows: 'No items selected yet. Click "Select Items" above.',
       noSearchResults: 'No items match your search.',
+      selectedCount: (n) => `${n} item${n > 1 ? 's' : ''} selected`,
+      close: 'Close',
+      categoryClothes: 'Clothes',
+      categoryHousehold: 'Household',
+      categoryCustom: 'Custom',
     },
   };
 
@@ -181,54 +196,56 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
   const removeRow = (key) =>
     setRows((rs) => rs.filter((r) => r.key !== key));
 
-  // Filter items based on search query
-  const filteredPriceList = useMemo(() => {
-    const q = itemSearch.trim().toLowerCase();
-    if (!q) return PRICE_LIST;
-    return PRICE_LIST.filter((g) => g.name.toLowerCase().includes(q));
-  }, [itemSearch]);
+  // --- MULTI-SELECT ---
+  const toggleSelect = (id) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
+  };
 
   const handleAddSelected = () => {
-    if (!selectedId) return;
+    if (selectedIds.length === 0) return;
     setError('');
 
-    if (selectedId === 'custom') {
-      setRows((prev) => [
-        ...prev,
-        {
-          key: crypto.randomUUID(),
-          garmentId: 'custom',
-          customName: '',
-          qty: 1,
-          price: 0,
-        },
-      ]);
-      setSelectedId('');
-      return;
-    }
-
-    const g = PRICE_LIST.find((p) => p.id === selectedId);
-    if (!g) return;
-
     setRows((prev) => {
-      const existing = prev.find((r) => r.garmentId === g.id);
-      if (existing) {
-        return prev.map((r) =>
-          r.key === existing.key ? { ...r, qty: Number(r.qty) + 1 } : r
-        );
+      let nextRows = [...prev];
+
+      for (const id of selectedIds) {
+        if (id === 'custom') {
+          nextRows.push({
+            key: crypto.randomUUID(),
+            garmentId: 'custom',
+            customName: '',
+            qty: 1,
+            price: 0,
+          });
+          continue;
+        }
+
+        const g = PRICE_LIST.find((p) => p.id === id);
+        if (!g) continue;
+
+        const existing = nextRows.find((r) => r.garmentId === g.id);
+        if (existing) {
+          nextRows = nextRows.map((r) =>
+            r.key === existing.key ? { ...r, qty: Number(r.qty) + 1 } : r
+          );
+        } else {
+          nextRows.push({
+            key: crypto.randomUUID(),
+            garmentId: g.id,
+            customName: '',
+            qty: 1,
+            price: g.price,
+          });
+        }
       }
-      return [
-        ...prev,
-        {
-          key: crypto.randomUUID(),
-          garmentId: g.id,
-          customName: '',
-          qty: 1,
-          price: g.price,
-        },
-      ];
+
+      return nextRows;
     });
-    setSelectedId('');
+
+    setSelectedIds([]);
+    setIsPickerOpen(false);
   };
 
   const handleSelectPayment = (key) => {
@@ -382,8 +399,10 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
     setRows([]);
     setPaymentStatus('unpaid');
     setDepositAmount('');
-    setSelectedId('');
-    setItemSearch('');
+    setSelectedIds([]);
+    setIsPickerOpen(false);
+    setPickerSearch('');
+    setPickerCategory('clothes');
     setError('');
   };
 
@@ -445,6 +464,23 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
       </div>
     );
   }
+
+  const clothesList = PRICE_LIST.filter((g) => isClothes(g.id));
+  const householdList = PRICE_LIST.filter((g) => isHousehold(g.id));
+
+  const filterList = (list) => {
+    const q = pickerSearch.trim().toLowerCase();
+    if (!q) return list;
+    return list.filter((g) => g.name.toLowerCase().includes(q));
+  };
+
+  const pickerLists = {
+    clothes: filterList(clothesList),
+    household: filterList(householdList),
+    custom: ['custom'],
+  };
+
+  const currentPickerList = pickerLists[pickerCategory] || [];
 
   return (
     <>
@@ -508,80 +544,141 @@ export default function NewOrderForm({ onAdd, notify, lang, orders = [] }) {
               </span>
             </div>
 
-            {/* Search + Dropdown picker */}
+            {/* Multi-select picker */}
             <div className="mb-2">
-              <label className="form-label-custom small mb-1">{t.searchItems}</label>
-              <input
-                type="text"
-                className="form-control-custom w-100 mb-2"
-                style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                placeholder={t.searchItems}
-                value={itemSearch}
-                onChange={(e) => setItemSearch(e.target.value)}
-              />
-
-              <div className="d-flex gap-2">
-                <select
-                  className="form-control-custom flex-grow-1 fw-semibold"
+              <div className="d-flex gap-2 mb-2">
+                <button
+                  type="button"
+                  className="form-control-custom flex-grow-1 fw-semibold text-start d-flex justify-content-between align-items-center"
                   style={{ ...inputStyle, backgroundColor: 'rgba(255, 255, 255, 0.92)' }}
-                  value={selectedId}
-                  onChange={(e) => setSelectedId(e.target.value)}
+                  onClick={() => setIsPickerOpen((prev) => !prev)}
                 >
-                  <option value="">{t.pickPlaceholder}</option>
-
-                  {filteredPriceList.length === 0 && (
-                    <option value="" disabled>
-                      {t.noSearchResults}
-                    </option>
-                  )}
-
-                  {filteredPriceList.filter((g) => isClothes(g.id)).length > 0 && (
-                    <optgroup label="NGUO">
-                      {filteredPriceList
-                        .filter((g) => isClothes(g.id))
-                        .map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name} — TZS {g.price.toLocaleString()}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-
-                  {filteredPriceList.filter((g) => isHousehold(g.id)).length > 0 && (
-                    <optgroup label="VITU VYA NYUMBANI">
-                      {filteredPriceList
-                        .filter((g) => isHousehold(g.id))
-                        .map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.name} — TZS {g.price.toLocaleString()}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-
-                  {filteredPriceList.filter((g) => g.id === 'custom').length > 0 && (
-                    <optgroup label="Custom">
-                      {filteredPriceList
-                        .filter((g) => g.id === 'custom')
-                        .map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {t.addItem}
-                          </option>
-                        ))}
-                    </optgroup>
-                  )}
-                </select>
-
+                  <span className="text-truncate">
+                    {selectedIds.length > 0
+                      ? t.selectedCount(selectedIds.length)
+                      : t.pickPlaceholder}
+                  </span>
+                  <span>{isPickerOpen ? '▲' : '▼'}</span>
+                </button>
                 <button
                   type="button"
                   className="btn btn-primary fw-semibold text-nowrap"
                   style={{ borderRadius: '0.5rem' }}
                   onClick={handleAddSelected}
-                  disabled={!selectedId}
+                  disabled={selectedIds.length === 0}
                 >
                   {t.addSelected}
                 </button>
               </div>
+
+              {isPickerOpen && (
+                <div
+                  className="border rounded-3 shadow-sm overflow-hidden"
+                  style={{ backgroundColor: '#fff', borderColor: '#e9ecef' }}
+                >
+                  <div className="p-3 border-bottom" style={{ backgroundColor: '#f8f9fa' }}>
+                    <div className="position-relative mb-2">
+                      <input
+                        type="text"
+                        className="form-control form-control-sm"
+                        style={{ paddingLeft: '10px', borderRadius: '0.5rem' }}
+                        placeholder={t.searchItems}
+                        value={pickerSearch}
+                        onChange={(e) => setPickerSearch(e.target.value)}
+                      />
+                    </div>
+                    <div className="d-flex gap-1">
+                      {[
+                        { key: 'clothes', label: t.categoryClothes },
+                        { key: 'household', label: t.categoryHousehold },
+                        { key: 'custom', label: t.categoryCustom },
+                      ].map((cat) => (
+                        <button
+                          key={cat.key}
+                          type="button"
+                          className={`btn btn-sm flex-fill fw-semibold ${
+                            pickerCategory === cat.key ? 'btn-primary' : 'btn-outline-secondary'
+                          }`}
+                          style={{ borderRadius: '0.4rem', fontSize: '0.78rem' }}
+                          onClick={() => setPickerCategory(cat.key)}
+                        >
+                          {cat.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div style={{ maxHeight: '260px', overflowY: 'auto' }} className="p-2">
+                    {currentPickerList.length === 0 ? (
+                      <p className="text-muted small text-center py-3 mb-0">
+                        {t.noSearchResults}
+                      </p>
+                    ) : (
+                      currentPickerList.map((g) => {
+                        if (g === 'custom') {
+                          const checked = selectedIds.includes('custom');
+                          return (
+                            <label
+                              key="custom"
+                              className={`d-flex align-items-center justify-content-between p-2 rounded-2 mb-1 ${
+                                checked ? 'bg-primary bg-opacity-10 border border-primary' : 'border border-transparent'
+                              }`}
+                              style={{ cursor: 'pointer', fontSize: '0.88rem' }}
+                            >
+                              <div className="d-flex align-items-center gap-2">
+                                <input
+                                  type="checkbox"
+                                  className="form-check-input mt-0"
+                                  checked={checked}
+                                  onChange={() => toggleSelect('custom')}
+                                />
+                                <span className="fw-semibold">{t.addItem}</span>
+                              </div>
+                            </label>
+                          );
+                        }
+                        const checked = selectedIds.includes(g.id);
+                        return (
+                          <label
+                            key={g.id}
+                            className={`d-flex align-items-center justify-content-between p-2 rounded-2 mb-1 ${
+                              checked ? 'bg-primary bg-opacity-10 border border-primary' : 'border border-transparent'
+                            }`}
+                            style={{ cursor: 'pointer', fontSize: '0.88rem' }}
+                          >
+                            <div className="d-flex align-items-center gap-2">
+                              <input
+                                type="checkbox"
+                                className="form-check-input mt-0"
+                                checked={checked}
+                                onChange={() => toggleSelect(g.id)}
+                              />
+                              <span className="fw-semibold">{g.name}</span>
+                            </div>
+                            <span className="text-muted small text-nowrap">
+                              TZS {g.price.toLocaleString()}
+                            </span>
+                          </label>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  <div className="p-2 border-top d-flex justify-content-between align-items-center" style={{ backgroundColor: '#f8f9fa' }}>
+                    <span className="small text-muted fw-semibold">
+                      {selectedIds.length > 0 ? t.selectedCount(selectedIds.length) : t.pickPlaceholder}
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-sm btn-outline-secondary"
+                      style={{ borderRadius: '0.4rem' }}
+                      onClick={() => setIsPickerOpen(false)}
+                    >
+                      {t.close}
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
             {rows.length === 0 && (
