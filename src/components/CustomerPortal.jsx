@@ -51,9 +51,9 @@ export default function CustomerPortal({ onCreateOrder, fetchOrdersByPhone, noti
     sw: {
       title: 'Weka Oda Mpya',
       subtitle: 'Jaza taarifa zako na uchague vitu unavyotaka kusafisha',
-      step1: '1. Taarifa za Mteja',
-      step2: '2. Chagua Vitu',
-      step3: '3. Hakiki na Tuma',
+      step1: 'Taarifa za Mteja',
+      step2: 'Chagua Vitu',
+      step3: 'Hakiki na Tuma',
       customerName: 'Jina la Mteja',
       phoneNumber: 'Namba ya Simu',
       placeholderName: 'Mfano: Juma Mwinyi',
@@ -109,9 +109,9 @@ export default function CustomerPortal({ onCreateOrder, fetchOrdersByPhone, noti
     en: {
       title: 'Place New Order',
       subtitle: 'Fill in your details and select the items you want cleaned',
-      step1: '1. Customer Details',
-      step2: '2. Select Items',
-      step3: '3. Review & Submit',
+      step1: 'Customer Details',
+      step2: 'Select Items',
+      step3: 'Review & Submit',
       customerName: 'Customer Name',
       phoneNumber: 'Phone Number',
       placeholderName: 'e.g. Juma Mwinyi',
@@ -783,7 +783,7 @@ export default function CustomerPortal({ onCreateOrder, fetchOrdersByPhone, noti
                 boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
               }}
             >
-              <div className="d-flex justify-content-between align-items-center gap-2">
+              <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
                 <div>
                   <span className="text-white opacity-75 small fw-semibold d-block text-uppercase" style={{ letterSpacing: '0.05em', fontSize: '0.7rem' }}>
                     {t.total}
